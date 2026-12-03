@@ -73,7 +73,7 @@ function slotLabel(rule) {
 function cardContents(instance) {
   const spec = cards[instance.key];
   return '<div class="card-name">' + spec.name + (instance.up ? '<sup>+</sup>' : '') + '</div>' +
-    '<div class="card-art">' + icon(spec.icon) + '</div>' +
+    '<div class="card-art"><img src="./assets/cards/' + instance.key + '.webp" width="420" height="280" alt="" draggable="false"></div>' +
     '<div class="card-text">' + (instance.up ? spec.upgraded : spec.text) +
     (spec.exert ? ' <strong class="card-keyword" title="After leaving your hand, this card and its slot wait until your next turn.">Exert</strong>' : '') +
     (spec.reusable ? ' <strong class="card-keyword" title="After use, this card stays in hand until the end of your turn.">Reusable</strong>' : '') +

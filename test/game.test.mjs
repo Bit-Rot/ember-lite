@@ -1,9 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {accepts, countdownTarget, enemyIntent, Game, seededRandom, slotRules} from '../game.mjs';
 import {cards, characters, route} from '../content.mjs';
 
 function run(seed = 'test') { return new Game(seededRandom(seed)); }
+
+test('every playable card has a distinct WebP illustration', () => {
+  const hashes = new Map();
+  for (const [key, card] of Object.entries(cards)) {
+    const art = readFileSync(new URL('../assets/cards/' + key + '.webp',import.meta.url));
+    assert.equal(art.toString('ascii',8,12),'WEBP',card.name);
+    const hash = createHash('sha256').update(art).digest('hex');
+    assert.ok(!hashes.has(hash),card.name + ' shares artwork with ' + hashes.get(hash));
+    hashes.set(hash,card.name);
+  }
+});
 
 function draft(game) {
   for (const key of game.draft.slice(0, 3)) game.selectDraft(key);

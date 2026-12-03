@@ -94,6 +94,22 @@ async function visibleHand(page) {
   }
 }
 
+async function cardArtIsVisible(page, area) {
+  const artworks = await page.locator(area + ' .card-art img').evaluateAll(async images =>
+    Promise.all(images.map(async image => {
+      await image.decode();
+      const {width,height} = image.getBoundingClientRect();
+      return {src:image.getAttribute('src'), width, height};
+    }))
+  );
+  assert.ok(artworks.length > 0);
+  for (const {src,width,height} of artworks) {
+    assert.match(src,/^\.\/assets\/cards\/[a-z-]+\.webp$/);
+    assert.ok(width > 0 && height > 0,src + ' must be visible');
+  }
+  return artworks.map(({src}) => src);
+}
+
 async function capture(page,file) {
   if (evidence) await page.screenshot({path:evidence + '/' + file + '.png'});
 }
@@ -102,6 +118,7 @@ try {
   const desktop = await open('ember',1280,720);
   assert.equal(await action(desktop,'draft','uppercut').locator('.preview-slots').innerText(),'Odd');
   assert.equal(await action(desktop,'draft','balanced').locator('.preview-slots').innerText(),'Even');
+  assert.equal(new Set(await cardArtIsVisible(desktop,'.draft-grid')).size,10);
   await capture(desktop,'draft-1280');
   await draft(desktop);
   await visibleHand(desktop);
@@ -150,6 +167,7 @@ try {
   assert.equal(await dice.count(),3);
   await desktop.getByRole('button',{name:'Deck, 12 cards'}).click();
   assert.equal(await desktop.locator('dialog .card').count(),12);
+  assert.equal((await cardArtIsVisible(desktop,'.deck-grid')).length,12);
   await desktop.keyboard.press('Escape');
   assert.equal(await desktop.locator('dialog').isVisible(),false);
   await desktop.close();
@@ -220,11 +238,13 @@ try {
     assert.equal(await action(page,'draft','quarterstaff').count(),0);
     await activate(warrior);
     assert.equal(await action(page,'draft','quarterstaff').getAttribute('aria-pressed'),'false');
+    assert.equal(new Set(await cardArtIsVisible(page,'.draft-grid')).size,10);
     await capture(page,'warrior-draft-' + width);
     for (const key of ['quarterstaff','claw','dagger']) await activate(action(page,'draft',key));
     await activate(action(page,'confirm-draft'));
     assert.equal(await page.locator('.player .unit-name').innerText(),'Warrior');
     await visibleHand(page);
+    await cardArtIsVisible(page,'.hand');
     await capture(page,'warrior-combat-' + width);
 
     const cast = async (value,index) => {
@@ -281,7 +301,7 @@ try {
   assert.equal(await complete.locator('.draft-grid .card').count(),10);
   assert.deepEqual(errors,[]);
   assert.deepEqual(assetFailures,[]);
-  console.log(JSON.stringify({pointer:'passed',keyboard:'passed',touch:'passed',parking:'passed',squareSlots:'passed',warrior:'passed',viewports:[1280,390,320],
+  console.log(JSON.stringify({pointer:'passed',keyboard:'passed',touch:'passed',parking:'passed',squareSlots:'passed',warrior:'passed',cardArt:'passed',viewports:[1280,390,320],
     run:'victory',actions:actions.length,remainingHP:game.hp,phases:[...phases]}));
 } finally {
   await browser.close();
