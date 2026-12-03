@@ -1,6 +1,6 @@
 # Ember Odds
 
-A one-act dice deckbuilding roguelike. [Play on GitHub Pages](https://bit-rot.github.io/ember-odds/).
+A three-act dice deckbuilding roguelike. [Play on GitHub Pages](https://bit-rot.github.io/ember-odds/).
 
 ## Run locally
 
@@ -8,26 +8,44 @@ Serve this directory with any static HTTP server. For example, use
 `python -m http.server 8080` and open `http://localhost:8080`. Add
 `?seed=ember` to the URL for a repeatable run.
 
-## Prototype defaults
+Reloading starts a new run. Runs stay in memory.
+
+## Campaign
 
 - The starting deck has four Strikes, four Defends, and one Bash. The Ember Knight begins at 48 HP and Spider Queen has 68 HP.
 - Select the Warrior at Neow to start with five Strikes and five Defends and draft from a separate card pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
-- The fixed route visits Neow, Sludge, Gremlin, an event, the shop, four Serpents, treasure, the campsite, and Spider Queen. Three combat victories offer one optional card each. The boss ends the run.
-- Standard common, uncommon, and rare base odds are 60/37/3 for regular combat, 50/40/10 for elite combat, and 54/37/9 for the mixed shop offer. Combat rarity starts at a −5 percentage-point rare offset, gains a point per nonrare card generated, and resets upon generating a rare. The shop reads the offset. Tier-specific shop wares use their listed rareness.
-- Countdown dice can be retrieved during the turn. Ending the turn banks their pips on that card. The final die may overshoot the target. Splitter uses two positive dice whose faces sum to the original face.
-- Defend upgrades to 6 Block. So Angry and Calculus gain one more Strength per trigger when upgraded. The shop offers five wares, with up to two selections. The campsite restores 30% of maximum HP.
-- Events and artwork are original. Event options draw from the prototype’s card and relic pool.
+- Both characters start at 48 HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 54 fights, 38 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
+- Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
+- Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully, offer a rare card from three choices, and permanently add one die to every turn’s opening roll. The final boss ends the campaign.
+- The first four normal fights per act use the easy bag. Subsequent normal fights use the hard bag. Elites and event fights leave that count alone. See the [encounter coverage record](docs/encounter-coverage.md).
+
+## Rewards and shops
+
+- Start with 99 gold. Normal victories grant 10–20 gold and an optional card from three choices. Elite victories grant 25–35 gold, a card choice with elite rarity odds, and an unowned relic while supplies last. Common/uncommon/rare card odds start at 60/37/3 for normal fights and 50/40/10 for elites, before the existing rare offset.
+- Shops stock five distinct character cards, one at half price, and up to three unowned relics. Card bases are 50/75/150 gold with ±5% variance. Relic bases are 175/225/275 gold with ±15% variance. Elite and shop relics use common/uncommon/rare odds of 55/30/15 before stock fallback. Deck removal costs 75 gold plus 25 per previous paid removal, once per shop. Cancelling costs no gold.
+- Campfires offer one card upgrade or healing for 30% of maximum HP, rounded down before relic bonuses. The relic panel describes acquired relics.
+
+## Combat statuses
+
+Enemy status intents apply on the next player turn. **Cursed** can fizzle a cast, **Card Burn** costs 2 HP on play, and **Stunned** takes a die to unlock. **Frozen** turns the highest rolled dice into visible ones. **Blind** hides pips and spends the card and committed dice when a socket rule fails. **Die Burn** costs 2 HP when spent. **Ghost** exhausts a card when spent in a normal socket. Rerolls clear Frozen and retain other die statuses.
+
+Select or drag dice to sockets. A slotted die can be retrieved until it is spent. Ending the turn banks dice left in countdown sockets, and the last die can overshoot the target. Open **Statuses** in combat for the descriptions.
 
 ## Validate
 
-Run `node --test test/game.test.mjs` for the rules and scripted route.
+Run `node --test test/*.test.mjs` for rules, encounter coverage, relic effects,
+and a 96-run seeded balance panel.
 The browser check in `test/browser.mjs` uses Node 18 or newer, `playwright-core@1.56.1`,
 and a local Chromium installation referenced by `CHROME_BIN`. It starts its own
-server for local testing. Set `EMBER_ODDS_URL` to check a deployed copy or
-`EMBER_ODDS_EVIDENCE` to write screenshots to an existing directory.
+server for local testing. Set `PLAYWRIGHT_CORE` to the absolute module path if
+Node does not resolve it. Set `EMBER_ODDS_EVIDENCE` to write screenshots to an
+existing directory.
 
 ## References
 
+- [Reedmark Five campaign map](https://github.com/Bit-Rot/reedmark-five/blob/d4bd48b3e378d682bbe0572449e209067c7ee78d/src/campaign-map.ts)
+- [Spire Codex merchant pricing](https://spire-codex.com/merchant)
+- [Versioned relic data](https://github.com/ptrlrd/spire-codex/blob/c31d99db33204a97fd4ca2ff9ebf222160adb3cb/data/eng/relics.json)
 - [Mega Crit’s Blitz announcement](https://steamcommunity.com/games/2868840/announcements/detail/708914333639245838)
 - [Spire Codex card rarity reference](https://spire-codex.com/mechanics/card-rarity)
 - [Terry Cavanagh’s Jester design diary](https://distractionware.com/blog/2019/02/design-diary-the-jester/)

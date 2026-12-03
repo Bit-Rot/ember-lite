@@ -1,13 +1,22 @@
-import {cards, characters, events, foes, relics, route, wares} from './content.mjs';
+import {cards, characters, events} from './content.mjs';
+import {actAt, bossDue, createCampaign, frontier, nextBoss, revealTreasureWave} from './campaign-map.mjs';
+import {encounterPools, encounters, foes} from './encounters.mjs';
+import {ordinaryRelics, relics} from './relics.mjs';
+import {statuses} from './statuses.mjs';
 
-const TABLES = {normal:[3,37], elite:[10,40], shop:[9,37], event:[3,34]};
+const TABLES = {normal:[3,37], elite:[10,40], event:[3,34]};
+const GOLD = {normal:[10,20], elite:[25,35], event:[10,20]};
+const CARD_PRICES = {common:50, uncommon:75, rare:150};
+const RELIC_PRICES = {common:175, uncommon:225, rare:275};
+const RELIC_ODDS = {elite:[55,85], shop:[55,85]};
+const BOSS_RELICS = ['emberCore','forgeCore'];
 const d6 = rng => Math.floor(rng() * 6) + 1;
 const scaled = (base, strength, weak, vulnerable = 0) =>
   Math.floor(Math.max(0, base + strength) * (weak ? 0.75 : 1) * (vulnerable ? 1.5 : 1));
 
 export function seededRandom(seed) {
   let state = 2166136261;
-  for (const char of seed) state = Math.imul(state ^ char.codePointAt(0), 16777619);
+  for (const char of String(seed)) state = Math.imul(state ^ char.codePointAt(0), 16777619);
   return () => {
     state = (state + 0x6D2B79F5) | 0;
     let value = Math.imul(state ^ (state >>> 15), state | 1);
@@ -47,20 +56,38 @@ export function countdownTarget(instance) {
 
 export function enemyIntent(enemy) {
   const move = foes[enemy.key].moves[enemy.next];
+  const {summon, ...intent} = move;
+  const available = summon && !enemy.summoned && !enemy.spawned;
   return {
-    ...move,
+    ...intent,
+    ...(available ? {summon} : summon ? {block:3} : {}),
     damage: move.damage === undefined ? undefined : scaled(move.damage, enemy.strength, enemy.weak),
   };
+}
+
+export function canUpgrade(card) {
+  const spec = cards[card.key];
+  return !card.up && (spec.text !== spec.upgraded || spec.slots.join() !== spec.upgradedSlots.join());
 }
 
 export class Game {
   constructor(rng = Math.random, character = 'knight') {
     const {starters, pool} = characters[character];
     this.rng = rng;
+    const seed = Math.floor(rng() * 4294967296);
+    this.map = createCampaign(seed);
+    this.encounterStreams = encounterPools.map((pools,act) => Object.fromEntries(
+      Object.entries(pools).map(([tier,items]) => [tier,{items,bag:[],rng:seededRandom(seed + ':' + act + ':' + tier)}]),
+    ));
+    this.eventStream = {items:events,bag:[],rng:seededRandom(seed + ':events')};
+    this.shopRng = seededRandom(seed + ':shop');
+    this.lootRng = seededRandom(seed + ':loot');
+    this.normalFights = [0,0,0];
+    this.gold = 99;
+    this.paidRemovals = 0;
     this.character = character;
     this.pool = pool;
     this.id = 0;
-    this.room = 0;
     this.maxHp = 48;
     this.hp = this.maxHp;
     this.rareOffset = -5;
@@ -109,37 +136,98 @@ export class Game {
     return true;
   }
 
-  advance() {
-    this.room++;
-    this.choice = null;
-    this.battle = null;
-    this.phase = route[this.room].kind;
-    if (route[this.room].foe) return this.startBattle();
-    if (this.phase === 'event') {
-      this.event = this.sample(events.filter(event => this.eventAvailable(event)), 1)[0];
-      this.eventOffers = new Map();
+  get act() { return actAt(this.map.turn + Number(this.phase === 'map')); }
+  get bossDeadline() { return this.phase === 'battle' && this.battle.kind === 'boss' ? this.map.turn : nextBoss(this.map); }
+  get bossReady() { return this.phase === 'map' && bossDue(this.map); }
+  get openingDice() { return 3 + BOSS_RELICS.filter(key => this.has(key)).length; }
+
+  bagDraw(stream) {
+    if (!stream.bag.length) {
+      stream.bag = shuffled(stream.items,stream.rng);
+      if (stream.bag.length > 1 && stream.bag.at(-1) === stream.last) {
+        [stream.bag[0],stream.bag[stream.bag.length-1]] = [stream.bag.at(-1),stream.bag[0]];
+      }
     }
-    if (this.phase === 'shop') this.shop = {options:this.sample(Object.keys(wares), 5), used:[], left:2, offers:new Map()};
-    if (this.phase === 'treasure') this.treasure = this.sample(Object.keys(relics).filter(key => !this.has(key)), 2);
+    stream.last = stream.bag.pop();
+    return stream.last;
   }
 
-  startBattle() {
-    const {foe, kind} = route[this.room];
-    const spec = foes[foe];
-    const enemies = Array.from({length: kind === 'elite' ? 4 : 1}, (_, i) => {
-      const hp = spec.hp[0] + Math.floor(this.rng() * (spec.hp[1] - spec.hp[0] + 1));
-      return {id:i, key:foe, hp, maxHp:hp, next:i, block:0, strength:0, weak:0, vulnerable:0, poison:0};
-    });
+  advance() {
+    this.phase = 'map';
+    this.choice = null;
+    this.battle = null;
+    revealTreasureWave(this.map);
+  }
+
+  explore(id) {
+    if (this.phase !== 'map' || this.bossReady || !nextBoss(this.map) || !frontier(this.map).has(id)) return false;
+    const tile = this.map.tiles.find(entry => entry.id === id);
+    tile.visited = true;
+    this.map.last = id;
+    this.map.turn++;
+    if (tile.chest !== undefined) {
+      this.treasure = this.dropRelic('treasure',tile.chest);
+      delete tile.chest;
+      this.phase = 'treasure';
+      return true;
+    }
+    const act = actAt(this.map.turn) - 1;
+    if (tile.kind === 'normal' || tile.kind === 'elite') {
+      const tier = tile.kind === 'elite' ? 'elite' : this.normalFights[act]++ < 4 ? 'easy' : 'hard';
+      return this.startBattle(this.bagDraw(this.encounterStreams[act][tier]));
+    }
+    this.phase = tile.kind;
+    if (this.phase === 'event') {
+      this.event = this.bagDraw(this.eventStream);
+      this.eventOffers = new Map();
+    }
+    if (this.phase === 'shop') this.stockShop();
+    return true;
+  }
+
+  startBoss() {
+    if (!this.bossReady) return false;
+    this.map.turn++;
+    for (const tile of this.map.tiles) delete tile.chest;
+    return this.startBattle(this.bagDraw(this.encounterStreams[actAt(this.map.turn) - 1].boss));
+  }
+
+  makeEnemy(key,id,offset = 0) {
+    const spec = foes[key];
+    const hp = spec.hp[0] + Math.floor(this.rng() * (spec.hp[1] - spec.hp[0] + 1));
+    return {id,key,hp,maxHp:hp,next:offset % spec.moves.length,block:0,strength:0,weak:0,vulnerable:0,poison:0};
+  }
+
+  startBattle(key) {
+    const encounter = encounters[key];
+    const enemies = encounter.enemies.map((foe,i) => this.makeEnemy(foe,i,
+      encounter.enemies.slice(0,i).filter(other => other === foe).length));
+    if (encounter.reserves) {
+      const recruit = this.sample(encounter.reserves,1)[0];
+      enemies.push(this.makeEnemy(recruit,enemies.length));
+    }
     this.phase = 'battle';
     this.battle = {
-      enemies, target:0, turn:0, draw:shuffled(this.deck, this.rng), discard:[], exhaust:[],
+      encounter:key, kind:['easy','hard'].includes(encounter.tier) ? 'normal' : encounter.tier,
+      enemies, target:0, turn:0, draw:shuffled(this.deck,this.rng), discard:[], exhaust:[],
       exerted:[], waiting:new Set(), rodCharge:new Map(), fury:0, reduce:0, survive:false,
       hand:Array(6).fill(null), dice:[], rerolls:0, block:0, weak:0, tempStrength:0,
-      strength:Number(this.has('iron')), dexterity:Number(this.has('leather')), thorns:this.has('thorns') ? 3 : 0,
+      strength:Number(this.has('iron')) + Number(this.has('tendon')),
+      dexterity:Number(this.has('leather')) + Number(this.has('footing')),
+      thorns:3 * Number(this.has('thorns')) + 2 * Number(this.has('bramble')),
+      plating:2 * Number(this.has('scales')), attacks:0, statusQueue:[], carried:[], notice:'',
       powers:{angry:0, calculus:0, shields:false}, pending:null, line:'', hit:[], lost:0,
     };
     for (let i = 0; i < 6; i++) this.fill(i);
-    this.startTurn();
+    if (this.has('polish')) for (const hand of this.battle.hand) if (hand) this.temper(hand);
+    if (this.has('balm')) this.heal(2);
+    for (const enemy of enemies) {
+      enemy.weak += Number(this.has('hush'));
+      enemy.vulnerable += Number(this.has('fracture'));
+      if (this.has('volley')) this.damageEnemy(enemy,4);
+    }
+    if (!this.clearBattleIfDone()) this.startTurn();
+    return true;
   }
 
   fill(index) {
@@ -151,12 +239,17 @@ export class Game {
     }
     const instance = battle.draw.pop();
     battle.hand[index] = instance ? {
-      ...instance, charge:0, sockets:slotRules(instance).map(() => []),
+      ...instance, charge:0, sockets:slotRules(instance).map(() => []), statuses:[],
     } : null;
   }
 
-  addDie(value = d6(this.rng)) {
-    const die = {id:++this.id, value};
+  temper(hand) {
+    hand.up = true;
+    hand.sockets = slotRules(hand).map(() => []);
+  }
+
+  addDie(value = d6(this.rng), effects = []) {
+    const die = {id:++this.id,value,statuses:effects};
     this.battle.dice.push(die);
     return die;
   }
@@ -173,10 +266,18 @@ export class Game {
     if (!battle.powers.shields) battle.block = 0;
     battle.strength += battle.powers.angry;
     battle.tempStrength = 0;
+    const opening = battle.turn === 1;
     const third = battle.turn % 3 === 0;
     battle.rerolls = 1 + Number(third && this.has('cycle'));
+    battle.block += battle.plating + 5 * Number(opening && this.has('bulwark'));
+    const roll = this.openingDice + Number(third && this.has('dice')) + Number(third && this.has('rhythm')) +
+      Number(opening && this.has('opening')) + Number(!opening && !battle.attacks && this.has('patience'));
+    battle.attacks = 0;
     battle.dice = [];
-    for (let i = 0; i < 3 + Number(third && this.has('dice')); i++) this.addDie();
+    const openingRoll = Array.from({length:roll},() => this.addDie());
+    this.applyStatuses(openingRoll);
+    battle.dice.push(...battle.carried);
+    battle.carried = [];
     const nailBats = battle.hand.filter(card => card?.key === 'nail-bat');
     if (nailBats.length) {
       const hpBefore = this.hp;
@@ -189,6 +290,22 @@ export class Game {
       for (const enemy of battle.enemies) this.damageEnemy(enemy, 3);
       this.clearBattleIfDone();
     }
+  }
+
+  applyStatuses(openingRoll) {
+    const {battle} = this;
+    const order = id => id === 'frozen' ? 0 : 1;
+    for (const {id,count} of battle.statusQueue.sort((a,b) => order(a.id)-order(b.id))) {
+      const picks = statuses[id].target === 'card' ? battle.hand.filter(Boolean) : openingRoll;
+      const eligible = picks.filter(item => !item.statuses.includes(id) &&
+        (id !== 'blind' || !item.statuses.includes('frozen')));
+      const affected = id === 'frozen' ? eligible.sort((a,b) => b.value-a.value || a.id-b.id) : shuffled(eligible,this.rng);
+      for (const item of affected.slice(0,count)) {
+        item.statuses.push(id);
+        if (id === 'frozen') item.value = 1;
+      }
+    }
+    battle.statusQueue = [];
   }
 
   targetEnemy(id) {
@@ -212,25 +329,45 @@ export class Game {
 
   chargeOf(die) { return die.value + (this.has('chemical') ? 2 : 0); }
 
-  remaining(hand) {
-    return Math.max(0, countdownTarget(hand) - hand.charge -
-      hand.sockets[0].reduce((sum, die) => sum + this.chargeOf(die), 0));
+  remaining(hand, reveal = false) {
+    const dice = hand.sockets[0];
+    if (!reveal && dice.some(die => die.statuses.includes('blind'))) return null;
+    return Math.max(0,countdownTarget(hand)-hand.charge-dice.reduce((sum,die) => sum+this.chargeOf(die),0));
   }
 
-  canPlace(id, index, socketIndex) {
+  canPlace(id,index,socketIndex) {
     if (this.phase !== 'battle' || this.battle.pending) return false;
     const hand = this.battle.hand[index];
     const source = this.findDie(id);
-    if (!hand || !this.canUse(hand) || !source || !hand.sockets[socketIndex]) return false;
+    if (!hand || !source) return false;
+    if (socketIndex === -1) return hand.statuses.includes('stunned');
+    if (!this.canUse(hand) || hand.statuses.includes('stunned') || !hand.sockets[socketIndex]) return false;
     const destination = hand.sockets[socketIndex];
     if (source.socket === destination) return true;
-    if (countdownTarget(hand)) return this.remaining(hand) > 0;
+    if (countdownTarget(hand)) {
+      const known = destination.filter(die => !die.statuses.includes('blind'));
+      return hand.charge + known.reduce((sum,die) => sum+this.chargeOf(die),0) < countdownTarget(hand);
+    }
     if (destination.length) return false;
+    if (source.die.statuses.includes('blind')) return true;
     const rule = slotRules(hand)[socketIndex];
     if (rule === '**' || rule === '***') {
-      return hand.sockets.flat().every(die => die.id === id || die.value === source.die.value);
+      return hand.sockets.flat().every(die => die.id === id || die.statuses.includes('blind') || die.value === source.die.value);
     }
-    return accepts(rule, source.die.value);
+    return accepts(rule,source.die.value);
+  }
+
+  validCommit(hand) {
+    const match = hand.sockets[0][0]?.value;
+    return slotRules(hand).every((rule,index) => {
+      const value = hand.sockets[index][0]?.value;
+      return rule === '**' || rule === '***' ? value === match : accepts(rule,value);
+    });
+  }
+
+  spendDice(dice) {
+    for (const die of dice) if (die.statuses.includes('dieBurn')) this.damagePlayer(2,{piercing:true});
+    return dice.some(die => die.statuses.includes('ghost'));
   }
 
   detach(source) {
@@ -241,7 +378,18 @@ export class Game {
   placeDie(id, index, socketIndex) {
     if (!this.canPlace(id, index, socketIndex)) return false;
     const source = this.findDie(id);
-    const destination = this.battle.hand[index].sockets[socketIndex];
+    const hand = this.battle.hand[index];
+    if (socketIndex === -1) {
+      this.detach(source);
+      this.battle.lost = 0;
+      this.spendDice([source.die]);
+      hand.statuses = hand.statuses.filter(id => id !== 'stunned');
+      this.battle.notice = cards[hand.key].name + ' unlocked';
+      this.battle.line = this.battle.notice;
+      this.clearBattleIfDone();
+      return true;
+    }
+    const destination = hand.sockets[socketIndex];
     if (source.socket === destination) return true;
     this.detach(source);
     destination.push(source.die);
@@ -265,12 +413,12 @@ export class Game {
     this.detach(source);
     battle.rerolls--;
     battle.tempStrength += battle.powers.calculus;
-    return this.addDie();
+    return this.addDie(d6(this.rng),source.die.statuses.filter(id => id !== 'frozen'));
   }
 
   ready(hand) {
-    if (!hand || !this.canUse(hand)) return false;
-    return countdownTarget(hand) ? this.remaining(hand) === 0 : hand.sockets.every(socket => socket.length > 0);
+    if (!hand || !this.canUse(hand) || hand.statuses.includes('stunned')) return false;
+    return countdownTarget(hand) ? [0,null].includes(this.remaining(hand)) : hand.sockets.every(socket => socket.length > 0);
   }
 
   canUse(hand) {
@@ -280,6 +428,14 @@ export class Game {
   loseEnemyHp(enemy, amount) {
     enemy.hp = Math.max(0, enemy.hp - amount);
     if (!this.battle.hit.includes(enemy.id)) this.battle.hit.push(enemy.id);
+    const phase = foes[enemy.key].phase;
+    if (enemy.hp === 0 && phase) this.transformEnemy(enemy,phase);
+  }
+
+  transformEnemy(enemy,key) {
+    const next = this.makeEnemy(key,enemy.id);
+    next.changed = true;
+    Object.assign(enemy,next);
   }
 
   damageEnemy(enemy, damage) {
@@ -341,32 +497,67 @@ export class Game {
       rodCharge:battle.rodCharge.get(hand.id) ?? 0,
       currentBlock:battle.block,
     };
-    const repeats = battle.fury > 0 ? 2 : 1;
-    battle.fury -= repeats - 1;
     battle.hit = [];
     battle.lost = 0;
     const spec = cards[hand.key];
     battle.line = spec.name;
-    if (hand.key === 'battering-ram') battle.block = 0;
-    if (hand.key === 'lightning-rod') battle.rodCharge.delete(hand.id);
-    if (spec.reusable) {
+    battle.notice = '';
+    const countdown = countdownTarget(hand);
+    const left = countdown ? this.remaining(hand,true) : 0;
+    const valid = countdown || this.validCommit(hand);
+    const ghost = this.spendDice(hand.sockets.flat());
+    if (left) {
+      hand.charge = countdown - left;
+      hand.sockets[0].length = 0;
+      if (ghost) this.consumeCard(index,true);
+      this.clearBattleIfDone();
+      return true;
+    }
+
+    const cursed = valid && hand.statuses.includes('cursed') && this.rng() < 0.5;
+    const resolved = valid && !cursed;
+    if (valid && hand.statuses.includes('cardBurn')) this.damagePlayer(2,{piercing:true});
+    if (!valid) battle.notice = 'Blind dice failed the socket rule';
+    if (cursed) battle.notice = 'Cursed card fizzled';
+    if (battle.notice) battle.line += ' · ' + battle.notice;
+    this.consumeCard(index,ghost,resolved);
+    if (resolved && this.hp > 0) {
+      const repeats = battle.fury > 0 ? 2 : 1;
+      battle.fury -= repeats - 1;
+      if (hand.key === 'battering-ram') battle.block = 0;
+      if (hand.key === 'lightning-rod') battle.rodCharge.delete(hand.id);
+      for (let cast = 0; cast < repeats && this.hp > 0; cast++) {
+        this.resolveCard(hand,index,activation,cast !== 0);
+      }
+      if (spec.type === 'attack' && ++battle.attacks % 3 === 0 && this.has('ricochet')) {
+        const [enemy] = this.sample(battle.enemies.filter(foe => foe.hp > 0),1);
+        if (enemy) this.damageEnemy(enemy,3);
+      }
+    }
+    this.clearBattleIfDone();
+    return true;
+  }
+
+  consumeCard(index,ghost,resolved = true) {
+    const battle = this.battle;
+    const hand = battle.hand[index];
+    const spec = cards[hand.key];
+    const exhaust = ghost || spec.oncePerBattle || spec.type === 'power' || hand.key === 'impervious';
+    if (spec.reusable && resolved && !exhaust) {
       hand.used = true;
       hand.charge = 0;
       hand.sockets.forEach(socket => { socket.length = 0; });
-    } else if (spec.exert) {
+    } else if (spec.exert && !exhaust) {
       this.waitToRefill(index);
     } else {
-      const exhaust = spec.oncePerBattle || spec.type === 'power' || hand.key === 'impervious';
-      if (exhaust) battle.exhaust.push(hand);
+      if (exhaust) {
+        battle.exhaust.push(hand);
+        battle.rodCharge.delete(hand.id);
+      }
       this.fill(index);
       if (!exhaust) battle.discard.push(this.deck.find(card => card.id === hand.id));
       if (!battle.hand[index]) this.fill(index);
     }
-    for (let cast = 0; cast < repeats && this.hp > 0; cast++) {
-      this.resolveCard(hand,index,activation,cast !== 0);
-    }
-    this.clearBattleIfDone();
-    return true;
   }
 
   resolveCard(hand, index, activation, repeated) {
@@ -470,7 +661,7 @@ export class Game {
         if (!up && value > 1) this.addDie(value - 1);
         break;
       case 'singularity': this.addDie(1); break;
-      case 'slingshot': this.hit(6); this.addDie(); break;
+      case 'slingshot': this.hit(6); this.addDie(d6(this.rng),input.statuses.filter(id => id !== 'frozen')); break;
       case 'snake-eye-charm': this.addDie(1); this.addDie(1); break;
       case 'spiked-shield':
         if (value % 2 === 0) this.hit(value);
@@ -530,33 +721,60 @@ export class Game {
     const battle = this.battle;
     if (this.phase !== 'battle' || battle.pending) return false;
     battle.hit = [];
+    battle.notice = '';
     battle.lost = 0;
+    const unused = [...battle.dice];
     for (const [index,hand] of battle.hand.entries()) {
       if (!hand) continue;
-      if (hand.used) {
-        this.waitToRefill(index);
-        continue;
+      const countdown = countdownTarget(hand);
+      let ghost = false;
+      if (countdown) {
+        hand.charge = countdown - this.remaining(hand,true);
+        ghost = this.spendDice(hand.sockets.flat());
+      } else {
+        unused.push(...hand.sockets.flat());
       }
-      if (countdownTarget(hand)) hand.charge = countdownTarget(hand) - this.remaining(hand);
+      hand.statuses = [];
       hand.sockets.forEach(socket => { socket.length = 0; });
+      if (ghost) this.consumeCard(index,true);
+      else if (hand.used) this.waitToRefill(index);
     }
+    if (this.has('reserve')) battle.carried = unused.map(die => ({...die,statuses:[]}));
+    if (this.clearBattleIfDone()) return true;
     battle.weak = Math.max(0, battle.weak - 1);
-    for (const enemy of battle.enemies) {
+    for (const enemy of battle.enemies) enemy.changed = false;
+    for (const enemy of [...battle.enemies]) {
       if (enemy.hp <= 0 || this.hp <= 0) continue;
       if (enemy.poison) {
-        this.loseEnemyHp(enemy,enemy.poison);
         enemy.poison--;
-        if (enemy.hp === 0) continue;
+        this.loseEnemyHp(enemy,enemy.poison+1);
+        if (enemy.hp === 0 || enemy.changed) continue;
       }
       const move = enemyIntent(enemy);
       enemy.block = 0;
       if (move.damage !== undefined) {
         for (let i = 0; i < (move.times ?? 1) && this.hp > 0 && enemy.hp > 0; i++) {
+          const hp = this.hp;
           this.damagePlayer(Math.max(0,move.damage - battle.reduce));
-          if (battle.thorns) this.damageEnemy(enemy, battle.thorns);
+          if (this.hp < hp && battle.plating) battle.plating--;
+          if (battle.thorns) this.damageEnemy(enemy,battle.thorns);
+          if (enemy.changed) break;
         }
       }
+      if (enemy.changed) continue;
       if (enemy.hp > 0) {
+        if (move.status) battle.statusQueue.push(move.status);
+        if (move.transform) {
+          this.transformEnemy(enemy,move.transform);
+          continue;
+        }
+        if (move.summon && !enemy.summoned && !enemy.spawned && battle.enemies.filter(foe => foe.hp > 0).length < 4) {
+          const [key] = this.sample(move.summon,1);
+          const spawned = this.makeEnemy(key,battle.enemies.length);
+          spawned.spawned = true;
+          battle.enemies.push(spawned);
+          enemy.summoned = true;
+        }
         battle.weak += move.weak ?? 0;
         enemy.block += move.block ?? 0;
         enemy.strength += move.strength ?? 0;
@@ -584,11 +802,30 @@ export class Game {
       if (!living.some(enemy => enemy.id === battle.target)) battle.target = living[0].id;
       return false;
     }
-    if (route[this.room].kind === 'boss') this.phase = 'victory';
-    else {
-      this.phase = 'reward';
-      this.rewardCards = this.reward(route[this.room].kind === 'elite' ? 'elite' : 'normal');
+    const {kind} = battle;
+    this.rewardRelic = undefined;
+    this.rewardGold = 0;
+    if (kind === 'boss') {
+      if (this.map.turn === 48) {
+        this.phase = 'victory';
+        return true;
+      }
+      this.heal(this.maxHp);
+      this.rewardRelic = BOSS_RELICS[actAt(this.map.turn)-1];
+      this.addRelic(this.rewardRelic);
+      this.rewardCards = this.reward('normal','rare');
+    } else {
+      const [min,max] = GOLD[kind];
+      this.rewardGold = min + Math.floor(this.lootRng() * (max-min+1)) +
+        5 * Number(kind !== 'event' && this.has('bounty'));
+      this.gold += this.rewardGold;
+      if (kind === 'elite') {
+        this.rewardRelic = this.dropRelic('elite');
+        if (this.rewardRelic) this.addRelic(this.rewardRelic);
+      }
+      this.rewardCards = this.reward(kind);
     }
+    this.phase = 'reward';
     return true;
   }
 
@@ -599,20 +836,18 @@ export class Game {
     return true;
   }
 
-  eventAvailable(event) {
-    return event.options.every(([, , action]) => this.canEvent(action));
-  }
-
   canEvent(action) {
     const threshold = {'event-uncommon':6, 'event-double':3, 'event-relic':5}[action];
     if (threshold && this.hp <= threshold) return false;
-    if (action === 'event-upgrade' || action === 'event-double') return this.deck.some(card => !card.up);
+    if (action === 'event-upgrade' || action === 'event-double') return this.deck.some(canUpgrade);
+    if (action === 'event-relic') return ordinaryRelics.some(key => !this.has(key));
     if (action === 'event-remove') return this.deck.length > 6;
     return true;
   }
 
   takeEvent(action) {
     if (this.phase !== 'event' || !this.canEvent(action) || !this.event.options.some(option => option[2] === action)) return false;
+    if (action.startsWith('fight:')) return this.startBattle(action.slice(6));
     const heal = {heal:12, 'small-heal':7, 'vent-heal':8}[action];
     if (heal) this.heal(heal);
     switch (action) {
@@ -629,7 +864,7 @@ export class Game {
     return true;
   }
 
-  openChoice(origin, mode, rarity = null, up = false, cost = 0, ware = null) {
+  openChoice(origin, mode, rarity = null, up = false, cost = 0) {
     let options;
     if (mode === 'new' || mode === 'relic') {
       const cacheKey = mode + ':' + rarity;
@@ -637,18 +872,20 @@ export class Game {
       options = cache?.get(cacheKey);
       if (!options) {
         options = mode === 'new' ? this.reward(origin, rarity) :
-          this.sample(Object.keys(relics).filter(key => !this.has(key)), 3);
+          this.sample(ordinaryRelics.filter(key => !this.has(key)),3);
         cache?.set(cacheKey, options);
       }
-    } else options = this.deck.filter(card => mode !== 'upgrade' || !card.up);
-    this.choice = {origin, mode, options, up, cost, ware};
+    } else options = this.deck.filter(card => mode !== 'upgrade' || canUpgrade(card));
+    this.choice = {origin, mode, options, up, cost};
     this.phase = 'choice';
   }
 
   choose(value) {
     const choice = this.choice;
     if (this.phase !== 'choice' || !choice) return false;
-    const {mode, options, origin, up, cost, ware} = choice;
+    const {mode, options, origin, up, cost} = choice;
+    if (origin === 'shop' && !this.canShop('remove')) return false;
+    if (origin === 'event' && cost >= this.hp) return false;
     if (mode === 'new' || mode === 'relic') {
       if (!options.includes(value)) return false;
       if (mode === 'new') this.deck.push(this.makeCard(value, up));
@@ -664,63 +901,84 @@ export class Game {
         this.deck[index] = this.makeCard(this.sample(different, 1)[0]);
       }
     }
-    this.hp -= cost;
-    if (ware === 'common' && !choice.second) {
-      this.openChoice('shop', 'new', 'common', false, 0, ware);
-      this.choice.second = true;
-      return true;
+    if (origin === 'shop') {
+      this.gold -= this.removalPrice;
+      this.paidRemovals++;
+      this.shop.removed = true;
+      this.phase = 'shop';
+      this.choice = null;
+    } else {
+      this.hp -= cost;
+      this.advance();
     }
-    if (origin === 'shop') this.finishWare(ware);
-    else this.advance();
     return true;
   }
 
   cancelChoice() {
-    if (this.phase !== 'choice' || this.choice.second) return false;
+    if (this.phase !== 'choice') return false;
     this.phase = this.choice.origin;
     this.choice = null;
     return true;
   }
 
+  dropRelic(source,wave = 0,excluded = []) {
+    const keys = ordinaryRelics.filter(key => !this.has(key) && !excluded.includes(key));
+    if (!keys.length) return undefined;
+    const roll = (source === 'shop' ? this.shopRng() : this.lootRng()) * 100;
+    const [common,uncommon] = source === 'treasure' ? [[80,70,60][wave],100] : RELIC_ODDS[source];
+    const rarity = roll < common ? 'common' : roll < uncommon ? 'uncommon' : 'rare';
+    const eligible = keys.filter(key => relics[key].rarity === rarity);
+    const fallback = ['common','uncommon','rare'].filter(tier => tier !== rarity)
+      .map(tier => keys.filter(key => relics[key].rarity === tier)).find(group => group.length);
+    const stock = eligible.length ? eligible : fallback;
+    const rng = source === 'shop' ? this.shopRng : this.lootRng;
+    return stock[Math.floor(rng() * stock.length)];
+  }
+
+  stockShop() {
+    const keys = shuffled(Object.values(this.pool).flat(),this.shopRng);
+    const typed = ['attack','attack','skill','skill','power'].map(type => {
+      const index = keys.findIndex(key => cards[key].type === type);
+      return index < 0 ? undefined : keys.splice(index,1)[0];
+    });
+    const stock = typed.map(key => key ?? keys.shift());
+    const sale = Math.floor(this.shopRng() * stock.length);
+    const price = (base,variance) => Math.round(base * (1 + (2 * this.shopRng() - 1) * variance));
+    const options = stock.map((key,index) => {
+      const listPrice = price(CARD_PRICES[cards[key].rarity],0.05);
+      return {key,kind:'card',price:index === sale ? Math.round(listPrice / 2) : listPrice,sale:index === sale};
+    });
+    const reserved = [];
+    for (let i = 0; i < 3; i++) {
+      const key = this.dropRelic('shop',0,reserved);
+      if (!key) break;
+      reserved.push(key);
+      options.push({key,kind:'relic',price:price(RELIC_PRICES[relics[key].rarity],0.15)});
+    }
+    this.shop = {options,removed:false};
+  }
+
+  get removalPrice() { return 75 + 25 * this.paidRemovals; }
+
   canShop(key) {
-    if (this.shop.left <= 0 || this.shop.used.includes(key)) return false;
-    if (key === 'remove') return this.deck.length > 6;
-    if (key === 'upgrade' || key === 'double') return this.deck.some(card => !card.up);
-    return true;
+    if (!this.shop) return false;
+    if (key === 'remove') return !this.shop.removed && this.gold >= this.removalPrice && this.deck.length > 1;
+    const item = this.shop.options.find(offer => offer.key === key);
+    return !!item && !item.sold && item.price <= this.gold && (item.kind !== 'relic' || !this.has(key));
   }
 
   takeWare(key) {
-    if (this.phase !== 'shop' || !this.shop.options.includes(key) || !this.canShop(key)) return false;
-    if (key === 'double') {
-      this.randomUpgrades(2);
-      this.finishWare(key);
-      return true;
-    }
-    switch (key) {
-      case 'upgrade': case 'remove': case 'transform':
-        this.openChoice('shop',key,null,false,0,key);
-        break;
-      case 'upgraded': case 'uncommon': case 'common': {
-        const rarity = key === 'upgraded' ? null : key;
-        const cached = this.shop.offers.get(key);
-        if (cached) {
-          this.choice = cached;
-          this.phase = 'choice';
-        } else {
-          this.openChoice('shop','new',rarity,key === 'upgraded',0,key);
-          this.shop.offers.set(key,this.choice);
-        }
-        break;
-      }
+    if (this.phase !== 'shop' || !this.canShop(key)) return false;
+    if (key === 'remove') {
+      this.openChoice('shop','remove');
+    } else {
+      const item = this.shop.options.find(offer => offer.key === key);
+      this.gold -= item.price;
+      item.sold = true;
+      if (item.kind === 'card') this.deck.push(this.makeCard(key));
+      else this.addRelic(key);
     }
     return true;
-  }
-
-  finishWare(key) {
-    this.shop.used.push(key);
-    this.shop.left--;
-    this.phase = 'shop';
-    this.choice = null;
   }
 
   leaveShop() {
@@ -729,28 +987,32 @@ export class Game {
     return true;
   }
 
-  randomUpgrades(count) {
-    for (const card of this.sample(this.deck.filter(card => !card.up), count)) card.up = true;
+  randomUpgrades(count,type) {
+    const eligible = this.deck.filter(card => canUpgrade(card) && (!type || cards[card.key].type === type));
+    for (const card of this.sample(eligible,count)) card.up = true;
   }
 
   addRelic(key) {
-    if (this.has(key)) return;
+    if (!relics[key] || this.has(key)) return false;
     this.relics.push(key);
-    if (key === 'heart') {
-      this.maxHp += 10;
-      this.hp += 10;
-    }
+    const hp = {heart:10,marrow:7}[key] ?? 0;
+    this.maxHp += hp;
+    this.hp += hp;
+    if (key === 'windfall') this.gold += 150;
+    if (key === 'stitches') this.randomUpgrades(2,'skill');
+    if (key === 'whetstone') this.randomUpgrades(2,'attack');
+    return true;
   }
 
   takeTreasure() {
     if (this.phase !== 'treasure') return false;
-    for (const key of this.treasure) this.addRelic(key);
+    if (this.treasure) this.addRelic(this.treasure);
     this.advance();
     return true;
   }
 
-  heal(amount) { this.hp = Math.min(this.maxHp, this.hp + amount); }
-  restAmount() { return Math.floor(this.maxHp * 0.3); }
+  heal(amount) { this.hp = Math.min(this.maxHp,this.hp + amount); }
+  restAmount() { return Math.floor(this.maxHp * 0.3) + 5 * Number(this.has('bedroll')); }
 
   camp(rest) {
     if (this.phase !== 'camp') return false;
@@ -758,7 +1020,7 @@ export class Game {
       this.heal(this.restAmount());
       this.advance();
     } else {
-      if (!this.deck.some(card => !card.up)) return false;
+      if (!this.deck.some(canUpgrade)) return false;
       this.openChoice('camp','upgrade');
     }
     return true;

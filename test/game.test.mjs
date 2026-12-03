@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {accepts, countdownTarget, enemyIntent, Game, seededRandom, slotRules} from '../game.mjs';
-import {cards, characters, route} from '../content.mjs';
+import {cards, characters} from '../content.mjs';
 
 function run(seed = 'test') { return new Game(seededRandom(seed)); }
 
@@ -36,13 +36,9 @@ function dice(game, ...values) {
   return values.map(value => game.addDie(value));
 }
 
-function victory(game) {
-  const battle = game.battle;
-  for (const foe of battle.enemies) { foe.hp = 1; foe.block = 0; }
-  equip(game,'whirlwind');
-  const [die] = dice(game,6);
-  assert.equal(game.placeDie(die.id,0,0),true);
-  assert.equal(game.play(0),true);
+function battleAfterDraft(game) {
+  draft(game);
+  game.startBattle('sludge');
 }
 
 test('draft has ten distinct cards and deals six slots only after three selections', () => {
@@ -51,7 +47,7 @@ test('draft has ten distinct cards and deals six slots only after three selectio
   assert.equal(game.draft.filter(key => cards[key].rarity === 'common').length,7);
   assert.equal(game.draft.filter(key => cards[key].rarity === 'uncommon').length,3);
   assert.equal(game.confirmDraft(),false);
-  draft(game);
+  battleAfterDraft(game);
   assert.equal(game.deck.length,12);
   assert.equal(game.battle.hand.filter(Boolean).length,6);
   assert.equal(game.battle.dice.length,3);
@@ -64,7 +60,7 @@ test('face validation, removable matching dice, and replacement without end-turn
     assert.equal(accepts(rule,no),false);
   }
   const game = run();
-  draft(game);
+  battleAfterDraft(game);
   const angry = equip(game,'angry',true);
   const [first, second, mismatch] = dice(game,2,2,3);
   assert.equal(game.placeDie(first.id,0,0),true);
@@ -88,7 +84,7 @@ test('face validation, removable matching dice, and replacement without end-turn
 test('countdown banks across turns, allows detaching and accounts for Chemical X', () => {
   const game = run();
   game.addRelic('chemical');
-  draft(game);
+  battleAfterDraft(game);
   const boulder = equip(game,'boulder');
   const [die] = dice(game,4);
   game.placeDie(die.id,0,0);
@@ -110,7 +106,7 @@ test('countdown banks across turns, allows detaching and accounts for Chemical X
 
 test('split preserves positive pip totals and reroll of a slotted die spends its use', () => {
   const game = run();
-  draft(game);
+  battleAfterDraft(game);
   equip(game,'splitter',true);
   equip(game,'defend',false,1);
   const [one, five] = dice(game,1,5);
@@ -129,7 +125,7 @@ test('split preserves positive pip totals and reroll of a slotted die spends its
 
 test('Reset holds turn resolution until the selected card discards and returns its dice', () => {
   const game = run();
-  draft(game);
+  battleAfterDraft(game);
   equip(game,'reset');
   const victim = equip(game,'defend',false,1);
   const [cost, returned] = dice(game,2,3);
@@ -145,36 +141,13 @@ test('Reset holds turn resolution until the selected card discards and returns i
   assert.notEqual(game.battle.hand[1].id,victim.id);
 });
 
-test('shop refunds cancelled selection, freezes its offer and consumes one pick for two commons', () => {
-  const game = run();
-  game.room = 3;
-  game.advance();
-  game.shop.options = ['upgraded','common','upgrade'];
-  game.takeWare('upgraded');
-  const offer = game.choice.options;
-  game.cancelChoice();
-  assert.equal(game.shop.left,2);
-  game.takeWare('upgraded');
-  assert.equal(game.choice.options,offer);
-  game.choose(offer[0]);
-  assert.equal(game.deck.at(-1).up,true);
-  assert.equal(game.shop.left,1);
-  game.takeWare('common');
-  game.choose(game.choice.options[0]);
-  assert.equal(game.cancelChoice(),false);
-  assert.equal(game.shop.left,1);
-  game.choose(game.choice.options[0]);
-  assert.equal(game.shop.left,0);
-  assert.equal(game.takeWare('upgrade'),false);
-});
-
 test('standard combat rarity offsets change on generated offers, not on shop or event rolls', () => {
   const game = run();
   game.rng = () => 0;
   const first = game.reward('normal');
   assert.deepEqual(first.map(key => cards[key].rarity),['uncommon','uncommon','uncommon']);
   assert.equal(game.rareOffset,-2);
-  game.reward('shop');
+  game.stockShop();
   game.reward('event');
   assert.equal(game.rareOffset,-2);
   const next = game.reward('normal');
@@ -182,43 +155,9 @@ test('standard combat rarity offsets change on generated offers, not on shop or 
   assert.equal(game.rareOffset,-3);
 });
 
-test('fixed act progresses through all nine rooms and honors scripted enemy moves', () => {
-  const game = run('full-act');
-  assert.equal(route.length,9);
-  draft(game);
-  assert.equal(game.battle.enemies[0].key,'sludge');
-  assert.deepEqual(enemyIntent(game.battle.enemies[0]),{damage:4,weak:1});
-  victory(game);
-  game.takeReward(game.rewardCards[0]);
-  assert.equal(game.battle.enemies[0].key,'gremlin');
-  game.endTurn();
-  assert.equal(enemyIntent(game.battle.enemies[0]).times,4);
-  victory(game);
-  game.takeReward();
-  assert.equal(game.phase,'event');
-  game.takeEvent(game.event.options[0][2]);
-  if (game.phase === 'choice') game.choose(game.choice.options[0].id ?? game.choice.options[0]);
-  assert.equal(game.phase,'shop');
-  game.leaveShop();
-  assert.deepEqual(game.battle.enemies.map(foe => foe.next),[0,1,2,3]);
-  victory(game);
-  game.takeReward();
-  assert.equal(game.phase,'treasure');
-  assert.equal(new Set(game.treasure).size,2);
-  game.takeTreasure();
-  assert.ok(game.relics.length >= 2);
-  assert.equal(game.phase,'camp');
-  game.camp(true);
-  assert.equal(game.battle.enemies[0].maxHp,68);
-  assert.equal(enemyIntent(game.battle.enemies[0]).block,6);
-  victory(game);
-  assert.equal(game.phase,'victory');
-});
-
 test('Spider Queen cycles Sap and can win the run', () => {
   const game = run();
-  game.room = 7;
-  game.advance();
+  game.startBattle('spider-queen');
   const queen = game.battle.enemies[0];
   for (let i = 0; i < 4; i++) game.endTurn();
   assert.equal(enemyIntent(queen).sap,1);
@@ -238,8 +177,7 @@ const warriorKeys = Object.values(characters.warrior.pool).flat();
 function warriorBattle(...specs) {
   const game = new Game(seededRandom('warrior-rules'),'warrior');
   game.deck = specs.map(([key, up]) => game.makeCard(key,up));
-  game.room = 1;
-  game.startBattle();
+  game.startBattle('sludge');
   const enemy = game.battle.enemies[0];
   enemy.hp = 100;
   enemy.maxHp = 100;
@@ -266,20 +204,20 @@ test('Warrior starters, draft, rewards, shops, events and transforms use their o
   assert.deepEqual(game.draft.map(key => cards[key].rarity),[
     ...Array(7).fill('common'),...Array(3).fill('uncommon'),
   ]);
-  for (const source of ['normal','elite','event','shop']) {
+  for (const source of ['normal','elite','event']) {
     inPool(game.reward(source));
     for (const forced of ['common','uncommon','rare']) inPool(game.reward(source,forced));
   }
   draft(game);
   assert.equal(game.deck.length,13);
-  game.room = 3;
-  game.advance();
-  game.shop.options = ['transform','upgraded'];
-  assert.equal(game.takeWare('transform'),true);
+  game.stockShop();
+  inPool(game.shop.options.filter(item => item.kind === 'card').map(item => item.key));
+  game.phase = 'event';
+  game.event = {options:[['Transform','','event-transform']]};
+  game.eventOffers = new Map();
+  assert.equal(game.takeEvent('event-transform'),true);
   assert.equal(game.choose(game.deck[0].id),true);
   inPool([game.deck[0].key]);
-  assert.equal(game.takeWare('upgraded'),true);
-  inPool(game.choice.options);
 });
 
 test('all kept Warrior cards and upgrades resolve a gameplay effect', () => {

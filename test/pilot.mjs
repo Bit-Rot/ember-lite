@@ -1,39 +1,48 @@
-import {Game, accepts, countdownTarget, enemyIntent, seededRandom, slotRules} from '../game.mjs';
+import {cards} from '../content.mjs';
+import {explorationDistance, frontier} from '../campaign-map.mjs';
+import {Game, canUpgrade, countdownTarget, enemyIntent, seededRandom, slotRules} from '../game.mjs';
 
 const priorities = {
   whirlwind:22,jab:17,uppercut:14,hammer:12,balanced:12,quick:11,sand:10,
   splitter:7,dash:6,increment:5,lucky:5,rapid:5,boulder:4,immolate:4,
   angry:17,calculus:8,shields:8,impervious:8,reset:2,
+  broadsword:21,'battle-axe':19,slingshot:19,'lightning-rod':17,scissors:18,
+  'battering-ram':16,'half-moon-charm':12,'midnight-charm':20,'crystal-sword':19,
+  'rusty-sword':14,'copper-shield':14,'thick-skin':13,'juggling-ball':16,
+  quarterstaff:15,'iron-shield':9,claw:16,'toxic-ooze':17,boomerang:6,'nail-bat':0,
 };
 
 function preferred(keys) {
-  return [...keys].sort((a,b) => priorities[b] - priorities[a])[0];
+  return [...keys].sort((a,b) => (priorities[b] ?? 3) - (priorities[a] ?? 3))[0];
 }
 
+const estimate = die => die.statuses.includes('blind') ? 3 : die.value;
+
 function plansFor(game, card, index) {
-  if (!card) return [];
+  if (!card || !game.canUse(card) || card.statuses.includes('stunned')) return [];
   const {battle} = game;
-  const dice = battle.dice;
+  const dice = battle.dice.slice(0,8);
   const rules = slotRules(card);
   const goal = countdownTarget(card);
   if (goal) {
-    const left = game.remaining(card);
-    const chosen = [...dice].sort((a,b) => b.value - a.value);
+    const left = game.remaining(card,true);
+    const chosen = [...dice].sort((a,b) => estimate(b) - estimate(a));
     let remaining = left;
     const slots = [];
     for (const die of chosen) {
       if (remaining <= 0) break;
       slots.push([die,0]);
-      remaining -= game.chargeOf(die);
+      remaining -= game.chargeOf(die) - die.value + estimate(die);
     }
-    return slots.length || left === 0 ? [{index,card,slots,partial:remaining > 0}] : [];
+    return slots.length || left === 0 ? [{index,card,slots,partial:remaining > 0 && !slots.some(([die]) => die.statuses.includes('blind'))}] : [];
   }
   const result = [];
   function search(slot, assigned) {
     if (slot === rules.length) { result.push({index,card,slots:assigned}); return; }
     for (const die of dice) {
-      if (assigned.some(([used]) => used === die) || !accepts(rules[slot],die.value)) continue;
-      if (rules[slot] === '**' && assigned.length && assigned[0][0].value !== die.value) continue;
+      if (assigned.some(([used]) => used === die) || !game.canPlace(die.id,index,slot)) continue;
+      if (rules[slot] === '**' && !die.statuses.includes('blind') && assigned.some(([other]) =>
+        !other.statuses.includes('blind') && other.value !== die.value)) continue;
       search(slot + 1,[...assigned,[die,slot]]);
     }
   }
@@ -44,7 +53,9 @@ function plansFor(game, card, index) {
 function rate(game, plan) {
   const {battle} = game;
   const {card,slots,partial} = plan;
-  const face = slots[0]?.[0].value ?? 0;
+  const face = slots.length ? estimate(slots[0][0]) : 0;
+  const blind = slots.filter(([die,slot]) => die.statuses.includes('blind') && !['*'].includes(slotRules(card)[slot])).length;
+  const burn = slots.filter(([die]) => die.statuses.includes('dieBurn')).length;
   const up = Number(card.up);
   const enemies = battle.enemies.filter(foe => foe.hp > 0);
   const target = enemies.find(foe => foe.id === battle.target);
@@ -60,7 +71,7 @@ function rate(game, plan) {
     return sum + Math.min(net,foe.hp) + (net >= foe.hp ? 8 : 0);
   },0);
   const shield = amount => Math.min(Math.max(0,amount + battle.dexterity),Math.max(0,incoming - battle.block)) * .78;
-  if (partial) return 0.85;
+  if (partial) return .72 - 2 * burn;
   const values = {
     strike:() => hit(4+2*up), defend:() => shield(4+2*up), bash:() => hit(6+2*up)+2,
     splitter:() => 5.5+face/4, hammer:() => hit(12+6*up), sand:() => 4.8+shield(2+2*up),
@@ -70,24 +81,58 @@ function rate(game, plan) {
     whirlwind:() => hit(3,face+up,true), reset:() => 4.1, rapid:() => hit(2+up,5),
     boulder:() => hit(8+4*up)+2, angry:() => 9, shields:() => 2.5,
     impervious:() => shield(30+10*up), calculus:() => 5,
+    'battering-ram':() => hit(2*battle.block), 'battle-axe':() => hit(2*face),
+    blight:() => target.poison * 2, boomerang:() => hit(2*face)-Math.max(0,(up ? 3 : face)-battle.block)*2,
+    'boxing-gloves':() => face === 1 ? shield((1+up)*3) : hit(face),
+    broadsword:() => hit(face+2+up), buckler:() => shield(4), candle:() => -.5,
+    'chocolate-cookie':() => 9, claw:() => hit(face)+1.7,
+    'copper-shield':() => shield(2*(face+up)),
+    'crescent-moon-blade':() => battle.turn % 2 ? shield(face+2*up) : hit(face+2*up),
+    'crystal-sword':() => hit(3*face), dagger:() => hit(face+up), detonator:() => hit(target.poison),
+    fireworks:() => hit((target.poison+target.weak+target.vulnerable+target.strength+target.block)*(1+up)),
+    'half-moon-charm':() => up ? 10 : 6, 'iron-shield':() => shield(face+up),
+    'juggling-ball':() => hit(face)+5, 'kite-shield':() => shield(8),
+    'last-stand':() => game.hp < 12 && !battle.survive ? 12 : 1,
+    'lightning-rod':() => hit(battle.rodCharge.get(card.id) ?? 0),
+    'midnight-charm':() => 14, 'nail-bat':() => hit(face+3),
+    'pea-shooter':() => hit(2+2*up), 'polar-star':() => hit(2*face),
+    quarterstaff:() => hit(face)+(face === 4 ? 5 : 0),
+    'rusty-sword':() => hit(game.hp*2 < game.maxHp ? face*2 : face),
+    scissors:() => hit(face)+10, 'shield-bash':() => hit(battle.block),
+    'sine-wave':() => 3, singularity:() => face === 1 ? -1 : .5,
+    slingshot:() => hit(6)+5, 'small-shield':() => shield(face+up),
+    'snake-eye-charm':() => 7, 'spiked-shield':() => face % 2 ? shield(face) : hit(face),
+    sword:() => hit(face+up), 'target-shield':() => shield(face),
+    'thick-skin':() => shield(face)+Math.min(3,Math.max(0,incoming-battle.block)),
+    'toxic-ooze':() => hit(face)+(face === 6 ? 4+up : 0),
   };
-  return values[card.key]() / Math.max(1,slots.length) - face*.024;
+  const curse = card.statuses.includes('cursed') ? .55 : 1;
+  const cardBurn = card.statuses.includes('cardBurn') ? 2 : 0;
+  const ghost = slots.some(([die]) => die.statuses.includes('ghost')) ? 1 : 0;
+  return (values[card.key]() * curse - cardBurn - 2*burn - blind - ghost) / Math.max(1,slots.length) - face*.024;
 }
 
-export function playthrough(seed) {
-  const game = new Game(seededRandom(seed));
+export function playthrough(seed,character = 'knight',{aggressive = false} = {}) {
+  const game = new Game(seededRandom(seed),character);
   const actions = [];
   function click(action,value = '') { actions.push({action,value:String(value)}); }
-  for (const key of [...game.draft].sort((a,b) => priorities[b] - priorities[a]).slice(0,3)) {
+  if (character !== 'knight') click('character',character);
+  const fought = [];
+  let lastBattle;
+  for (const key of [...game.draft].sort((a,b) => (priorities[b] ?? 3) - (priorities[a] ?? 3)).slice(0,3)) {
     game.selectDraft(key);
     click('draft',key);
   }
   game.confirmDraft();
   click('confirm-draft');
-  for (let step = 0; step < 1200; step++) {
-    if (game.phase === 'victory' || game.phase === 'defeat') return {game,actions};
+  for (let step = 0; step < 7000; step++) {
+    if (game.phase === 'victory' || game.phase === 'defeat') return {game,actions,fought};
     if (game.phase === 'battle') {
       const {battle} = game;
+      if (battle !== lastBattle) {
+        fought.push({turn:game.map.turn,encounter:battle.encounter,kind:battle.kind,openingDice:game.openingDice});
+        lastBattle = battle;
+      }
       if (battle.pending) {
         const chosen = battle.pending.candidates.find(i => battle.hand[i]?.key === 'defend') ?? battle.pending.candidates[0];
         game.toggleDiscard(chosen);
@@ -113,14 +158,25 @@ export function playthrough(seed) {
         click('reroll');
         continue;
       }
+      if ((!best || best.score < 1) && battle.dice.length > 1) {
+        const index = battle.hand.findIndex(card => card?.statuses.includes('stunned') &&
+          cards[card.key].type === 'attack' && (priorities[card.key] ?? 3) >= 12);
+        const die = battle.dice.find(entry => !entry.statuses.includes('dieBurn'));
+        if (index !== -1 && die) {
+          game.placeDie(die.id,index,-1);
+          click('die',die.id);
+          click('slot',index + ',-1');
+          continue;
+        }
+      }
       if (best?.score > 0.45) {
         const {slots,index,partial} = best.plan;
         for (const [die,slot] of slots) {
-          if (!game.placeDie(die.id,index,slot)) throw new Error('Pilot attempted an invalid placement');
+          if (!game.placeDie(die.id,index,slot)) break;
           click('die',die.id);
           click('slot',index + ',' + slot);
         }
-        if (!partial) {
+        if (!partial && game.ready(battle.hand[index])) {
           if (!game.play(index)) throw new Error('Pilot attempted an invalid cast');
           click('play',index);
         }
@@ -128,17 +184,52 @@ export function playthrough(seed) {
       }
       game.endTurn();
       click('end-turn');
+    } else if (game.phase === 'map') {
+      if (game.bossReady) {
+        game.startBoss();
+        click('boss');
+        continue;
+      }
+      const reachable = frontier(game.map);
+      const tiles = game.map.tiles.filter(tile => reachable.has(tile.id));
+      const treasure = game.map.tiles.filter(tile => tile.chest !== undefined);
+      function tileScore(tile) {
+        if (tile.chest !== undefined) return 80;
+        if (tile.kind === 'camp') return game.hp <= game.maxHp - game.restAmount() ? 90 : 28;
+        if (tile.kind === 'shop') return game.gold >= 50 ? 45 : 2;
+        if (tile.kind === 'event') return 16 + (game.hp < 25 ? 7 : 0);
+        if (tile.kind === 'elite') return aggressive && game.hp > 29 ? 53 : game.hp > 37 && game.deck.filter(card => card.up).length > 5 ? 14 : -8;
+        return aggressive && game.hp > 21 ? 38 : game.normalFights[game.act-1] < 4 && game.hp > 28 ? 20 : 7;
+      }
+      const distance = explorationDistance(game.map);
+      const score = tile => {
+        const expanded = explorationDistance({tiles:game.map.tiles.map(other => other === tile ? {...other,visited:true} : other)});
+        return tileScore(tile) + treasure.filter(other => expanded.get(other.id) < distance.get(other.id)).length * 3;
+      };
+      const tile = tiles.map(tile => ({tile,score:score(tile)})).sort((a,b) => b.score-a.score)[0].tile;
+      game.explore(tile.id);
+      click('explore',tile.id);
     } else if (game.phase === 'reward') {
       const key = preferred(game.rewardCards);
-      game.takeReward(key);
-      click('reward',key);
+      const reward = game.battle.kind === 'boss' || (priorities[key] ?? 3) >= 10 ? key : '';
+      game.takeReward(reward || null);
+      click('reward',reward);
     } else if (game.phase === 'event') {
-      const key = game.event.options[0][2];
+      const options = game.event.options.map(option => option[2]).filter(key => game.canEvent(key));
+      const key = [
+        ...(game.hp < game.maxHp-8 ? ['heal','small-heal','vent-heal'] : []),
+        'event-upgrade','event-relic','event-uncommon','event-double','event-reward','event-common','event-remove',
+        'heal','small-heal','vent-heal','leave',
+      ].find(key => options.includes(key)) ?? options[0];
       game.takeEvent(key);
       click('event',key);
     } else if (game.phase === 'shop') {
-      const available = ['upgraded','uncommon','remove','upgrade','common','double','transform']
-        .find(key => game.shop.options.includes(key) && game.canShop(key));
+      const items = game.shop.options.filter(item => game.canShop(item.key));
+      const relicRanks = {spark:40,iron:30,tendon:30,reserve:22,windfall:35,dice:14,rhythm:14,thorns:19,volley:18};
+      const score = item => (item.kind === 'card' ? (priorities[item.key] ?? 2) : (relicRanks[item.key] ?? 13)) -
+        item.price / 50;
+      const available = items.sort((a,b) => score(b)-score(a)).find(item => score(item) > 7)?.key ??
+        (game.deck.length > 15 && game.canShop('remove') ? 'remove' : null);
       if (available) {
         game.takeWare(available);
         click('shop',available);
@@ -156,9 +247,10 @@ export function playthrough(seed) {
       game.takeTreasure();
       click('treasure');
     } else if (game.phase === 'camp') {
-      game.camp(true);
-      click('camp','rest');
+      const rest = game.hp <= game.maxHp - 9 || !game.deck.some(canUpgrade);
+      game.camp(rest);
+      click('camp',rest ? 'rest' : 'upgrade');
     }
   }
-  throw new Error('Pilot did not finish the act');
+  throw new Error('Pilot did not finish the campaign');
 }

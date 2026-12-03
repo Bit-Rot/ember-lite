@@ -105,54 +105,6 @@ export const characters = {
   },
 };
 
-export const relics = {
-  chemical: {name:'Chemical X', icon:'flame', text:'Dice in countdown slots count for 2 more.'},
-  iron: {name:'Forge Seal', icon:'fist', text:'Start combat with 1 Strength.'},
-  leather: {name:'Cinder Wrap', icon:'wind', text:'Start combat with 1 Dexterity.'},
-  heart: {name:'Basalt Heart', icon:'heart', text:'Gain 10 maximum HP.'},
-  spark: {name:'Ash Bell', icon:'spark', text:'Deal 3 damage to all enemies at the start of every turn.'},
-  thorns: {name:'Briar Clasp', icon:'blade', text:'Start combat with 3 Thorns.'},
-  cycle: {name:'Winding Key', icon:'split', text:'Gain 1 extra reroll every third turn.'},
-  dice: {name:'Kiln Die', icon:'die', text:'Roll 1 extra die every third turn.'},
-};
-
-export const route = [
-  {kind:'draft', name:'Neow', icon:'spark'},
-  {kind:'combat', name:'Sludge', foe:'sludge', icon:'blade'},
-  {kind:'combat', name:'Gremlin', foe:'gremlin', icon:'blade'},
-  {kind:'event', name:'Event', icon:'question'},
-  {kind:'shop', name:'Shop', icon:'die'},
-  {kind:'elite', name:'Serpents', foe:'serpent', icon:'fist'},
-  {kind:'treasure', name:'Treasure', icon:'relic'},
-  {kind:'camp', name:'Campsite', icon:'flame'},
-  {kind:'boss', name:'Spider Queen', foe:'queen', icon:'crown'},
-];
-
-export const foes = {
-  sludge: {name:'Sludge', hp:[18,22], moves:[
-    {damage:4, weak:1}, {damage:6}, {damage:3, strength:3},
-  ]},
-  gremlin: {name:'Gremlin', hp:[22,26], moves:[
-    {damage:5}, {damage:1, times:4}, {block:3, strength:1},
-  ]},
-  serpent: {name:'Serpent', hp:[13,15], moves:[
-    {damage:2}, {damage:3}, {damage:1, times:3}, {strength:1},
-  ]},
-  queen: {name:'Spider Queen', hp:[68,68], moves:[
-    {block:6}, {damage:10}, {damage:4, times:2}, {damage:6, block:6}, {strength:1, sap:1},
-  ]},
-};
-
-export const wares = {
-  upgrade: {name:'Smith’s File', text:'Upgrade one card.', icon:'hammer'},
-  double: {name:'Twin Coals', text:'Upgrade two random cards.', icon:'flame'},
-  upgraded: {name:'Tempered Stock', text:'Choose one upgraded card.', icon:'spark'},
-  remove: {name:'Empty Sheath', text:'Remove one card.', icon:'blade'},
-  uncommon: {name:'Locked Cabinet', text:'Choose one uncommon card.', icon:'relic'},
-  common: {name:'Salvage Tray', text:'Choose two common cards.', icon:'die'},
-  transform: {name:'Casting Mold', text:'Transform one card.', icon:'split'},
-};
-
 export const events = [
   {name:'The Toll Furnace', text:'An iron furnace still burns. A card lies beyond its mouth.',
     options:[['Reach in','Lose 6 HP. Choose an upgraded uncommon.', 'event-uncommon'], ['Pass by','', 'leave']]},
@@ -169,3 +121,19 @@ export const events = [
   {name:'Cinders in the Wall', text:'Three etched cards turn in the heat above a cracked vent.',
     options:[['Take a card','Choose a card.', 'event-reward'], ['Seal the vent','Heal 8 HP.', 'vent-heal']]},
 ];
+
+const challenge = (name,text,options) => ({name,text,options:[
+  ...options.map(([label,key]) => [label,'Enter combat.','fight:' + key]),
+  ['Walk away','','leave'],
+]});
+
+events.push(
+  challenge('The Kiln Trials','Three cold urns stand beneath a row of levers.',[
+    ['Light the practice kiln','practice-kiln'],['Light the trial kiln','trial-kiln'],['Light the judgment kiln','judgment-kiln'],
+  ]),
+  challenge('The Hanging Loom','Something in the tangled cords tugs from the other side.',[['Cut the cords','thread-leech']]),
+  challenge('A Counterfeit Seal','The vendor’s gilded wares carry the same crooked stamp.',[['Confront the vendor','gilt-swindler']]),
+  challenge('The Soot Banner','A silent challenger drives a charred banner into the path.',[['Accept the challenge','soot-challenger']]),
+  challenge('The Foundry Contest','Two bell makers have barred the way with their test pieces.',[['Enter the ring','foundry-duel']]),
+  challenge('The Cold Gallery','A curator steps out from behind a row of unlit lanterns.',[['Pass the threshold','unlit-curator']]),
+);

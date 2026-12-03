@@ -1,11 +1,36 @@
 {
   "schema": 1,
-  "inputs": ["WebPrototype"],
+  "environment": ["CHROME_BIN", "PLAYWRIGHT_CORE"],
   "steps": [
     {
-      "id": "ember-odds-rules",
-      "script": "WebPrototype/test/game.test.mjs",
+      "id": "card-rules",
+      "script": "test/game.test.mjs",
       "timeout_ms": 10000
+    },
+    {
+      "id": "campaign-rules",
+      "script": "test/campaign.test.mjs",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "statuses",
+      "script": "test/statuses.test.mjs",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "relics",
+      "script": "test/relics.test.mjs",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "balance",
+      "script": "test/balance.test.mjs",
+      "timeout_ms": 60000
+    },
+    {
+      "id": "chromium",
+      "script": "test/browser.mjs",
+      "timeout_ms": 120000
     }
   ]
 }

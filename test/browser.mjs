@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {extname} from 'node:path';
-import {chromium} from 'playwright-core';
+import {createRequire} from 'node:module';
+import {frontier} from '../campaign-map.mjs';
+import {Game,enemyIntent,seededRandom} from '../game.mjs';
 import {playthrough} from './pilot.mjs';
 
+const require = createRequire(import.meta.url);
+const {chromium} = require(process.env.PLAYWRIGHT_CORE ?? 'playwright-core');
 const mime = {'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.webp':'image/webp','.png':'image/png'};
+const root = new URL('../',import.meta.url);
 const server = createServer(async (request,response) => {
   const path = new URL(request.url,'http://localhost').pathname;
-  const file = new URL('..' + (path === '/' ? '/index.html' : path),import.meta.url);
+  const file = new URL('.' + (path === '/' ? '/index.html' : path),root);
   try {
+    if (!file.href.startsWith(root.href)) throw new Error('Outside the static directory');
     const contents = await readFile(file);
     response.writeHead(200,{'content-type':mime[extname(file.pathname)]}).end(contents);
   } catch {
@@ -21,289 +27,236 @@ await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
 const base = process.env.EMBER_ODDS_URL ?? 'http://127.0.0.1:' + server.address().port + '/';
 const browser = await chromium.launch({executablePath:process.env.CHROME_BIN});
 const errors = [];
-const assetFailures = [];
-const evidence = process.env.EMBER_ODDS_EVIDENCE;
+const capture = (page,name) => process.env.EMBER_ODDS_EVIDENCE ?
+  page.screenshot({path:process.env.EMBER_ODDS_EVIDENCE + '/' + name + '.png'}) : undefined;
 
-async function open(seed, width, height, hasTouch = false) {
-  const page = await browser.newPage({viewport:{width,height},hasTouch});
+async function open(seed,width,height) {
+  const page = await browser.newPage({viewport:{width,height},hasTouch:width < 600,reducedMotion:'reduce'});
   page.on('pageerror',error => errors.push(error.message));
   page.on('response',response => {
-    if (response.status() >= 400 && response.url().startsWith(base)) {
-      assetFailures.push(response.status() + ' ' + response.url());
-    }
+    if (response.status() >= 400 && response.url().startsWith(base)) errors.push(response.status() + ' ' + response.url());
   });
-  await page.goto(base + '?seed=' + seed);
+  await page.goto(base + '?seed=' + encodeURIComponent(seed));
   await page.locator('.draft-grid .card').first().waitFor();
   assert.equal(await page.locator('.draft-grid .card').count(),10);
   return page;
 }
 
-function action(page,key,value = '') {
-  return page.locator('[data-action="' + key + '"][data-value="' + value + '"]');
-}
+const action = (page,key,value = '') => page.locator('[data-action="' + key + '"][data-value="' + value + '"]');
+const die = (page,id) => page.locator('[data-die="' + id + '"]');
+const phase = page => page.locator('#room').getAttribute('data-phase');
+const activate = (page,locator) => page.viewportSize().width < 600 ? locator.tap() : locator.click();
 
-async function draft(page) {
+async function draft(page,keys) {
   assert.equal(await action(page,'confirm-draft').isEnabled(),false);
-  for (let i = 0; i < 3; i++) await page.locator('.draft-grid .card').nth(i).click();
-  await action(page,'confirm-draft').click();
-  assert.equal(await page.locator('.hand .card').count(),6);
+  for (const key of keys) await activate(page,action(page,'draft',key));
+  await activate(page,action(page,'confirm-draft'));
+  assert.equal(await phase(page),'map');
 }
 
-async function drag(page, from, to, offset = 0) {
-  const start = await from.boundingBox();
-  const end = await to.boundingBox();
-  assert.ok(start && end);
-  await page.mouse.move(start.x + start.width/2, start.y + start.height/2);
+function gameAfterDraft(seed,selected) {
+  const game = new Game(seededRandom(seed));
+  const keys = selected?.(game.draft) ?? game.draft.slice(0,3);
+  for (const key of keys) game.selectDraft(key);
+  game.confirmDraft();
+  return {game,keys};
+}
+
+function fightFixture(status) {
+  for (let i = 0; i < 200; i++) {
+    const seed = 'browser-fight-' + i;
+    const {game,keys} = gameAfterDraft(seed,offers => offers.includes('boulder') ? ['boulder',...offers.slice(0,2)] : offers.slice(0,3));
+    const reach = frontier(game.map);
+    const tile = game.map.tiles.find(tile => reach.has(tile.id) && tile.kind === 'normal');
+    game.explore(tile.id);
+    if (status === 'blind' && !game.battle.hand.some(card => card.key === 'boulder')) continue;
+    for (let wait = 0; wait < 4 && game.phase === 'battle'; wait++) {
+      if (game.battle.enemies.some(enemy => enemyIntent(enemy).status?.id === status)) return {seed,game,keys,tile,wait};
+      game.endTurn();
+    }
+  }
+  throw new Error('No browser fixture for ' + status);
+}
+
+function shopFixture() {
+  for (let i = 0; i < 200; i++) {
+    const seed = 'browser-shop-' + i;
+    const {game,keys} = gameAfterDraft(seed);
+    const reachable = frontier(game.map);
+    const opening = game.map.tiles.find(tile => reachable.has(tile.id) && tile.kind === 'event');
+    game.explore(opening.id);
+    const option = game.event.options.find(([, , key]) => ['leave','heal','small-heal','vent-heal','event-double'].includes(key));
+    if (!option) continue;
+    game.takeEvent(option[2]);
+    const reach = frontier(game.map);
+    const shop = game.map.tiles.find(tile => reach.has(tile.id) && tile.kind === 'shop');
+    if (!shop) continue;
+    game.explore(shop.id);
+    return {seed,game,keys,opening,option:option[2],shop};
+  }
+  throw new Error('No nearby shop fixture');
+}
+
+async function noHorizontalOverflow(page) {
+  const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.width && rect.right > innerWidth + 1;
+  }).slice(0,12).map(element => [element.tagName,element.className,element.getBoundingClientRect().right]));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),page.viewportSize().width,JSON.stringify(overflow));
+}
+
+async function drag(page,from,to,during = async () => {}) {
+  const box = await from.boundingBox();
+  const destination = await to.boundingBox();
+  assert.ok(box && destination);
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
   await page.mouse.down();
-  const point = {x:end.x + end.width/2 + offset, y:end.y + end.height/2};
-  await page.mouse.move(point.x,point.y,{steps:8});
+  await page.mouse.move(destination.x+destination.width/2,destination.y+destination.height/2,{steps:8});
+  await during();
   await page.mouse.up();
-  return point;
-}
-
-async function parkedAt(die, point) {
-  assert.equal(await die.evaluate(element => element.classList.contains('parked')),true);
-  const box = await die.boundingBox();
-  assert.ok(Math.abs(box.x + box.width/2 - point.x) <= 1);
-  assert.ok(Math.abs(box.y + box.height/2 - point.y) <= 1);
-}
-
-async function socketSizes(page, expected) {
-  const sizes = await page.locator('.hand .socket').evaluateAll(sockets => sockets.map(socket => {
-    const {width,height,left,right} = socket.getBoundingClientRect();
-    const card = socket.closest('.card').getBoundingClientRect();
-    return {width,height,inside:left >= card.left && right <= card.right};
-  }));
-  assert.ok(sizes.length >= 6);
-  for (const size of sizes) assert.deepEqual(size,{width:expected,height:expected,inside:true});
-}
-
-async function visibleHand(page) {
-  const layout = await page.evaluate(() => ({
-    width:innerWidth, scrollWidth:document.documentElement.scrollWidth, height:innerHeight,
-    cards:[...document.querySelectorAll('.hand .card')].map(element => {
-      const {top,right,bottom,left} = element.getBoundingClientRect();
-      return {top,right,bottom,left};
-    }),
-  }));
-  assert.equal(layout.scrollWidth,layout.width);
-  assert.equal(layout.cards.length,6);
-  for (const rect of layout.cards) {
-    assert.ok(rect.top >= 0 && rect.left >= 0 && rect.right <= layout.width && rect.bottom <= layout.height,
-      JSON.stringify({layout,rect}));
-  }
-}
-
-async function cardArtIsVisible(page, area) {
-  const artworks = await page.locator(area + ' .card-art img').evaluateAll(async images =>
-    Promise.all(images.map(async image => {
-      await image.decode();
-      const {width,height} = image.getBoundingClientRect();
-      return {src:image.getAttribute('src'), width, height};
-    }))
-  );
-  assert.ok(artworks.length > 0);
-  for (const {src,width,height} of artworks) {
-    assert.match(src,/^\.\/assets\/cards\/[a-z-]+\.webp$/);
-    assert.ok(width > 0 && height > 0,src + ' must be visible');
-  }
-  return artworks.map(({src}) => src);
-}
-
-async function capture(page,file) {
-  if (evidence) await page.screenshot({path:evidence + '/' + file + '.png'});
 }
 
 try {
-  const desktop = await open('ember',1280,720);
-  assert.equal(await action(desktop,'draft','uppercut').locator('.preview-slots').innerText(),'Odd');
-  assert.equal(await action(desktop,'draft','balanced').locator('.preview-slots').innerText(),'Even');
-  assert.equal(new Set(await cardArtIsVisible(desktop,'.draft-grid')).size,10);
-  await capture(desktop,'draft-1280');
-  await draft(desktop);
-  await visibleHand(desktop);
-  await socketSizes(desktop,52);
-  await capture(desktop,'combat-1280');
-  const dice = desktop.locator('.dice-tray .die');
-  const bash = desktop.locator('[data-hand="0"]');
-  const strike = desktop.locator('[data-hand="2"]');
-  await drag(desktop,dice.first(),bash.locator('.socket'));
-  assert.equal(await bash.locator('.die').count(),0,'invalid 3 cannot enter Bash');
-  const die = desktop.locator('[data-die="' + await dice.first().getAttribute('data-die') + '"]');
-  const firstPoint = await drag(desktop,die,strike.locator('.card-name'));
-  await parkedAt(die,firstPoint);
-  assert.equal(await strike.locator('.die').count(),0,'the card body is a free placement area');
-  const other = desktop.locator('[data-die="' + await dice.first().getAttribute('data-die') + '"]');
-  const otherPoint = await drag(desktop,other,desktop.locator('.arena'));
-  await parkedAt(die,firstPoint);
-  await parkedAt(other,otherPoint);
-  await capture(desktop,'parked-dice-1280');
+  for (const [width,height] of [[1280,720],[390,844],[320,568]]) {
+    const {seed,game,keys,opening,option,shop} = shopFixture();
+    const page = await open(seed,width,height);
+    await draft(page,keys);
+    assert.equal(await page.locator('.hex').count(),127);
+    assert.equal(await page.locator('.hex.mountain').count(),6);
+    assert.equal(await page.locator('button.hex').count(),6);
+    assert.equal(await page.locator('.gold').innerText(),'99');
+    assert.match(await page.locator('#trail').innerText(),/Boss at turn 16/);
+    await noHorizontalOverflow(page);
+    await capture(page,'map-' + width);
+    if (width === 1280) await action(page,'explore',opening.id).press('Enter');
+    else await action(page,'explore',opening.id).tap();
+    await activate(page,action(page,'event',option));
+    await activate(page,action(page,'explore',shop.id));
+    assert.equal(await page.locator('.priced-card').count(),5);
+    const sale = game.shop.options.find(item => item.sale);
+    assert.match(await action(page,'shop',sale.key).innerText(),/Half price/);
+    await noHorizontalOverflow(page);
+    await capture(page,'shop-' + width);
+    await activate(page,action(page,'shop','remove'));
+    assert.match(await page.locator('.scene-heading').innerText(),/75 gold/);
+    await activate(page,action(page,'cancel-choice'));
+    assert.equal(await page.locator('.gold').innerText(),'99');
+    await activate(page,action(page,'shop',sale.key));
+    assert.equal(await page.locator('.gold').innerText(),String(99-sale.price));
+    assert.equal(await action(page,'shop',sale.key).isEnabled(),false);
+    await activate(page,action(page,'leave-shop'));
+    assert.equal(await phase(page),'map');
+    await page.close();
+  }
 
-  await drag(desktop,die,strike.locator('.socket'),32);
-  assert.equal(await strike.locator('.die').count(),1,'forgiving placement accepts near the socket');
-  assert.equal(await strike.locator('.card-cast').isEnabled(),true);
-  await die.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
-  await capture(desktop,'armed-card-1280');
-  const removedPoint = await drag(desktop,strike.locator('.die'),desktop.locator('.arena'),150);
-  assert.equal(await strike.locator('.die').count(),0,'dragging an assigned die frees it');
-  await parkedAt(die,removedPoint);
-  await parkedAt(other,otherPoint);
-  assert.equal(await dice.count(),1);
-  await drag(desktop,die,desktop.locator('.reroll'));
-  assert.equal(await desktop.locator('.reroll').isEnabled(),false);
-  assert.equal(await dice.count(),2);
-  assert.equal(await die.count(),0);
-  await other.focus();
-  await other.press('Enter');
-  await action(desktop,'slot','2,0').press('Enter');
-  await action(desktop,'play','2').press('Enter');
-  assert.equal(await other.count(),0);
-  assert.equal(await dice.count(),2);
-  assert.equal(await desktop.locator('.hand .card').count(),6);
-  await drag(desktop,dice.first(),desktop.locator('.arena'));
-  await action(desktop,'end-turn').click();
-  assert.equal(await desktop.locator('.turn-label').innerText(),'Turn 2');
-  assert.equal(await desktop.locator('.die.parked').count(),0);
-  assert.equal(await dice.count(),3);
-  await desktop.getByRole('button',{name:'Deck, 12 cards'}).click();
-  assert.equal(await desktop.locator('dialog .card').count(),12);
-  assert.equal((await cardArtIsVisible(desktop,'.deck-grid')).length,12);
-  await desktop.keyboard.press('Escape');
-  assert.equal(await desktop.locator('dialog').isVisible(),false);
-  await desktop.close();
-
-  for (const [width,height] of [[390,844],[320,568]]) {
-    const phone = await open('ember',width,height,true);
-    await capture(phone,'draft-' + width);
-    await draft(phone);
-    await visibleHand(phone);
-    await socketSizes(phone,45);
-    await capture(phone,'combat-' + width);
-    await phone.locator('.dice-tray .die').first().tap();
-    await action(phone,'slot','2,0').tap();
-    const strike = phone.locator('[data-hand="2"]');
-    assert.equal(await strike.locator('.card-cast').isEnabled(),true);
-    if (width === 390) {
-      const assigned = strike.locator('.die');
-      const id = await assigned.getAttribute('data-die');
-      const from = await assigned.boundingBox();
-      const point = {x:150,y:220};
-      const touch = await phone.context().newCDPSession(phone);
-      await touch.send('Input.dispatchTouchEvent',{type:'touchStart',
-        touchPoints:[{x:from.x + from.width/2,y:from.y + from.height/2}]});
-      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point]});
-      await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-      await parkedAt(phone.locator('[data-die="' + id + '"]'),point);
-      assert.equal(await strike.locator('.die').count(),0);
+  for (const [width,height] of [[1280,720],[390,844]]) {
+    const {seed,game,keys,tile,wait} = fightFixture('blind');
+    const page = await open(seed,width,height);
+    await draft(page,keys);
+    await activate(page,action(page,'explore',tile.id));
+    for (let turn = 0; turn < wait; turn++) await activate(page,action(page,'end-turn'));
+    assert.ok(await page.locator('.intent .effect-blind').count());
+    game.endTurn();
+    await activate(page,action(page,'end-turn'));
+    const index = game.battle.hand.findIndex(card => card.key === 'boulder');
+    const blind = game.battle.dice.find(entry => entry.statuses.includes('blind'));
+    const hidden = die(page,blind.id);
+    assert.equal(await hidden.getAttribute('aria-label'),'Blind die');
+    assert.equal(await hidden.locator('i').count(),0);
+    const slot = action(page,'slot',index + ',0');
+    const size = await slot.boundingBox();
+    assert.ok(size.width >= (width < 600 ? 43 : 50));
+    if (width === 1280) {
+      await drag(page,hidden,slot,async () => {
+        assert.equal(await page.locator('.die-ghost').count(),1);
+        assert.equal(await page.locator('.die-ghost i').count(),0);
+        assert.equal(await page.locator('.die-ghost').getAttribute('aria-label'),'Blind die');
+      });
+    } else {
+      await hidden.tap();
+      await slot.tap();
     }
+    assert.equal(await slot.innerText(),'?');
+    if (width === 1280) {
+      await hidden.press('Enter');
+      await hidden.press('Enter');
+      assert.equal(await page.locator('.dice-tray [data-die="' + blind.id + '"]').count(),1);
+      assert.match(await slot.getAttribute('aria-label'),/remaining$/);
+      await hidden.press('Enter');
+      await slot.press('Enter');
+      assert.equal(await slot.innerText(),'?');
+    }
+    assert.match(await slot.getAttribute('aria-label'),/contains Blind dice$/);
+    assert.ok(await action(page,'play',String(index)).isEnabled());
+    await noHorizontalOverflow(page);
+    await capture(page,'blind-countdown-' + width);
+    await activate(page,action(page,'inspect','statuses'));
+    assert.equal(await page.locator('.status-guide dt').count(),7);
+    assert.match(await page.locator('.status-guide .effect-blind').innerText(),/Pips are hidden/);
+    await activate(page,action(page,'close-inspect'));
+    await activate(page,action(page,'play',String(index)));
+    assert.equal(await hidden.count(),0);
+    await page.close();
+  }
+
+  {
+    const {seed,game,keys,tile,wait} = fightFixture('stunned');
+    const phone = await open(seed,390,844);
+    await draft(phone,keys);
+    await action(phone,'explore',tile.id).tap();
+    for (let turn = 0; turn <= wait; turn++) await action(phone,'end-turn').tap();
+    game.endTurn();
+    const index = game.battle.hand.findIndex(card => card.statuses.includes('stunned'));
+    const socket = action(phone,'slot',index + ',-1');
+    await action(phone,'status-detail',String(index)).tap();
+    assert.match(await phone.locator('.status-guide').innerText(),/overlay socket/);
+    await action(phone,'close-inspect').tap();
+    await capture(phone,'stunned-390');
+    const payment = game.battle.dice[0];
+    await die(phone,payment.id).tap();
+    await socket.tap();
+    assert.equal(await socket.count(),0);
+    assert.equal(await die(phone,payment.id).count(),0);
+    assert.ok(await action(phone,'slot',index + ',0').count());
     await phone.close();
   }
 
-  for (const [width,height,size] of [[1280,720,52],[320,568,45]]) {
-    const page = await open('slots-123',width,height);
-    for (const key of ['boulder','rapid','balanced']) await action(page,'draft',key).click();
-    await action(page,'confirm-draft').click();
-    await socketSizes(page,size);
-    await visibleHand(page);
-    assert.equal(await action(page,'slot','3,0').innerText(),'Even');
-    assert.equal(await action(page,'slot','5,0').innerText(),'10');
-    for (let i = 0; i < 3; i++) {
-      await page.locator('.dice-tray .die').first().press('Enter');
-      await action(page,'slot','5,0').press('Enter');
-      await socketSizes(page,size);
-    }
-    assert.equal(await page.locator('[data-hand="5"] .socket .die').count(),3);
-    assert.equal(await action(page,'play','5').isEnabled(),true);
-    await visibleHand(page);
-    await capture(page,'countdown-' + width);
-    await page.close();
-  }
-
-  for (const [width,height] of [[1280,720],[390,844],[320,568]]) {
-    const touch = width < 600;
-    const page = await open('warrior-3109',width,height,touch);
-    const activate = locator => touch ? locator.tap() : locator.click();
-    const knight = action(page,'character','knight');
-    const warrior = action(page,'character','warrior');
-    assert.equal(await knight.getAttribute('aria-pressed'),'true');
-    await activate(warrior);
-    assert.equal(await warrior.getAttribute('aria-pressed'),'true');
-    await activate(page.getByRole('button',{name:'Deck, 10 cards'}));
-    assert.equal(await page.locator('dialog .card-name').filter({hasText:'Strike'}).count(),5);
-    assert.equal(await page.locator('dialog .card-name').filter({hasText:'Defend'}).count(),5);
-    await activate(page.getByRole('button',{name:'Close'}));
-    assert.deepEqual(await action(page,'draft','candle').locator('.card-keyword').allTextContents(),['Exert','Reusable']);
-    await activate(action(page,'draft','quarterstaff'));
-    await activate(knight);
-    assert.equal(await action(page,'draft','quarterstaff').count(),0);
-    await activate(warrior);
-    assert.equal(await action(page,'draft','quarterstaff').getAttribute('aria-pressed'),'false');
-    assert.equal(new Set(await cardArtIsVisible(page,'.draft-grid')).size,10);
-    await capture(page,'warrior-draft-' + width);
-    for (const key of ['quarterstaff','claw','dagger']) await activate(action(page,'draft',key));
-    await activate(action(page,'confirm-draft'));
-    assert.equal(await page.locator('.player .unit-name').innerText(),'Warrior');
-    await visibleHand(page);
-    await cardArtIsVisible(page,'.hand');
-    await capture(page,'warrior-combat-' + width);
-
-    const cast = async (value,index) => {
-      await activate(page.getByRole('button',{name:'Die ' + value,exact:true}));
-      await activate(action(page,'slot',index + ',0'));
-      await activate(action(page,'play',String(index)));
-    };
-    await cast(4,0);
-    assert.equal(await page.locator('[data-waiting="0"]').innerText(),'Refills next turn');
-    assert.equal(await page.getByRole('button',{name:'Die 4',exact:true}).count(),1);
-    await cast(1,3);
-    assert.equal(await page.locator('[data-hand="3"] .card-name').innerText(),'Dagger');
-    assert.equal(await action(page,'play','3').isEnabled(),false);
-    await cast(3,5);
-    assert.equal(await page.locator('[aria-label="Poison 1"]').count(),1);
-    await capture(page,'warrior-exert-' + width);
-    await activate(action(page,'end-turn'));
-    assert.equal(await page.locator('[data-waiting]').count(),0);
-    assert.equal(await page.locator('[aria-label="Poison 1"]').count(),0);
-    await visibleHand(page);
-    if (!touch) {
-      for (let turn = 0; turn < 20 && await action(page,'end-turn').count(); turn++) {
-        await activate(action(page,'end-turn'));
+  for (const [character,seed,width,height] of [['knight','ember-10',1280,720],['warrior','ember-3',390,844]]) {
+    const complete = await open(seed,width,height);
+    const {game,actions} = playthrough(seed,character);
+    assert.equal(game.phase,'victory');
+    const phases = new Set();
+    const bosses = [];
+    for (const step of actions) {
+      const element = step.action === 'die' ? die(complete,step.value) : action(complete,step.action,step.value);
+      try {
+        await element.evaluate(button => {
+          if (button.disabled) throw new Error('Action disabled');
+          button.click();
+        },undefined,{timeout:1800});
+      } catch (error) {
+        throw new Error(character + ' replay failed at ' + JSON.stringify(step) + ' in ' + await phase(complete),{cause:error});
       }
-      await activate(action(page,'restart'));
-      assert.equal(await warrior.getAttribute('aria-pressed'),'true');
-      assert.equal(await page.getByRole('button',{name:'Deck, 10 cards'}).count(),1);
+      const current = await phase(complete);
+      phases.add(current);
+      if (step.action === 'boss') {
+        const progress = await complete.locator('#trail').innerText();
+        bosses.push(Number(progress.match(/Map turn (\d+)/)[1]));
+        await capture(complete,character + '-boss-' + bosses.at(-1));
+      }
     }
-    await page.close();
+    for (const state of ['map','battle','reward','event','shop','choice','treasure','camp','victory']) assert.ok(phases.has(state),state);
+    assert.deepEqual(bosses,[16,32,48]);
+    assert.equal(await complete.getByRole('heading',{name:'Campaign cleared'}).count(),1);
+    await capture(complete,character + '-victory');
+    await activate(complete,action(complete,'restart'));
+    assert.equal(await action(complete,'character',character).getAttribute('aria-pressed'),'true');
+    await complete.close();
   }
 
-  const complete = await open('pilot-65',1280,720);
-  const {game,actions} = playthrough('pilot-65');
-  assert.equal(game.phase,'victory');
-  let lastPhase = 'draft';
-  const phases = new Set([lastPhase]);
-  for (const step of actions) {
-    const element = step.action === 'die' ? complete.locator('[data-die="' + step.value + '"]') :
-      action(complete,step.action,step.value);
-    if (step.action === 'die' || step.action === 'slot') await element.press('Enter',{timeout:3000});
-    else await element.click({timeout:3000});
-    const phase = await complete.locator('#room').getAttribute('data-phase');
-    if (phase !== lastPhase) {
-      phases.add(phase);
-      if (phase === 'battle' && await complete.locator('.unit.queen').count()) await capture(complete,'boss-1280');
-      if (phase === 'battle' && await complete.locator('.unit.serpent').count()) await capture(complete,'elite-1280');
-    }
-    lastPhase = phase;
-  }
-  for (const phase of ['battle','reward','event','shop','choice','treasure','camp','victory']) assert.ok(phases.has(phase),phase);
-  assert.equal(await complete.getByRole('heading',{name:'Act cleared'}).count(),1);
-  await capture(complete,'victory-1280');
-  await action(complete,'restart').click();
-  assert.equal(await complete.locator('.draft-grid .card').count(),10);
   assert.deepEqual(errors,[]);
-  assert.deepEqual(assetFailures,[]);
-  console.log(JSON.stringify({pointer:'passed',keyboard:'passed',touch:'passed',parking:'passed',squareSlots:'passed',warrior:'passed',cardArt:'passed',viewports:[1280,390,320],
-    run:'victory',actions:actions.length,remainingHP:game.hp,phases:[...phases]}));
+  console.log('Chromium passed desktop, 390px and 320px map and shop, Blind drag and touch, Stunned touch, and both full campaigns.');
 } finally {
   await browser.close();
-  server.close();
+  await new Promise(resolve => server.close(resolve));
 }

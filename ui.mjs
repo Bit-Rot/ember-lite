@@ -1,5 +1,9 @@
-import {cards, characters, relics, route, wares} from './content.mjs';
-import {Game, countdownTarget, enemyIntent, seededRandom, slotRules} from './game.mjs';
+import {cards, characters} from './content.mjs';
+import {frontier, visibleTile} from './campaign-map.mjs';
+import {encounters, foes} from './encounters.mjs';
+import {relics} from './relics.mjs';
+import {statuses} from './statuses.mjs';
+import {Game, canUpgrade, countdownTarget, enemyIntent, seededRandom, slotRules} from './game.mjs';
 import {icon} from './icons.mjs';
 
 const seed = new URLSearchParams(location.search).get('seed');
@@ -28,25 +32,38 @@ function renderHud() {
     '</span><span>Ember Odds</span></div><div class="hud-stats">' +
     '<span class="health" title="Health">' + icon('heart') + '<b>' + game.hp + '</b><span> / ' + game.maxHp +
     '</span></span>' + button('<span class="hud-label">Deck</span><b>' + game.deck.length + '</b>', 'inspect','deck','hud-button',false,'deck','Deck, ' + game.deck.length + ' cards') +
-    button('<span class="hud-label">Relics</span><b>' + game.relics.length + '</b>', 'inspect','relic','hud-button',false,'relic','Relics, ' + game.relics.length) + '</div>';
-  trail.innerHTML = '<span class="act-label">Act I</span>' + route.map((step, i) => {
-    const state = i < game.room ? 'past' : i === game.room ? 'current' : 'future';
-    return '<span class="trail-step ' + state + '" title="' + step.name + '"' +
-      (state === 'current' ? ' aria-current="step"' : '') + '>' + icon(step.icon) +
-      '<span class="trail-name">' + step.name + '</span></span>';
-  }).join('');
+    button('<span class="hud-label">Relics</span><b>' + game.relics.length + '</b>', 'inspect','relic','hud-button',false,'relic','Relics, ' + game.relics.length) +
+    '<span class="gold" aria-label="' + game.gold + ' gold">' + icon('coin') + '<b>' + game.gold + '</b></span></div>';
+  const deadline = game.bossDeadline;
+  trail.innerHTML = '<span class="act-label">Act ' + ['I','II','III'][game.act-1] + '</span>' +
+    '<span>Map turn <b>' + game.map.turn + '</b></span>' +
+    '<span class="boss-deadline">' + icon('crown') + (deadline ? 'Boss at turn ' + deadline : 'Final boss reached') + '</span>' +
+    (game.phase === 'battle' ? button('Statuses','inspect','statuses','hud-button',false,'question') : '');
+
 }
 
 const pips = {1:[5], 2:[1,9], 3:[1,5,9], 4:[1,3,7,9], 5:[1,3,5,7,9], 6:[1,3,4,6,7,9]};
 
+const statusDescription = ids => ids.map(id => statuses[id].name + '. ' + statuses[id].text).join(' ');
+const statusClasses = ids => ids.map(id => ' effect-' + id).join('');
+const statusMarks = ids => ids.map(id =>
+  '<span class="status-mark effect-' + id + '" aria-hidden="true">' + statuses[id].mark + '</span>').join('');
+
 function dieFace(die, slotted = false) {
   const position = diePositions.get(die.id);
   const placement = position ? ' style="--x:' + position.x + 'px;--y:' + position.y + 'px"' : '';
-  const face = pips[die.value].map(pip => '<i style="grid-area:' + Math.ceil(pip / 3) +
-    ' / ' + ((pip - 1) % 3 + 1) + '"></i>').join('');
-  return '<button type="button" class="die' + (slotted ? ' slotted' : '') + (position ? ' parked' : '') +
-    (die.id === selectedDie ? ' selected' : '') + '"' + placement + ' data-die="' + die.id + '" aria-label="Die ' + die.value +
-    (slotted ? ', in a slot' : '') + '" aria-pressed="' + (die.id === selectedDie) + '">' + face + '</button>';
+  const blind = die.statuses.includes('blind');
+  const face = blind ? '<span class="blind-face" aria-hidden="true">?</span>' :
+    pips[die.value].map(pip => '<i style="grid-area:' + Math.ceil(pip / 3) +
+      ' / ' + ((pip - 1) % 3 + 1) + '"></i>').join('');
+  const description = statusDescription(die.statuses);
+  return '<button type="button" class="die' + statusClasses(die.statuses) +
+    (slotted ? ' slotted' : '') + (position ? ' parked' : '') +
+    (die.id === selectedDie ? ' selected' : '') + '"' + placement + ' data-die="' + die.id +
+    '" aria-label="' + (blind ? 'Blind die' : 'Die ' + die.value) + (slotted ? ', in a slot' : '') + '"' +
+    (description ? ' aria-description="' + description + '" title="' + description + '"' : '') +
+    ' aria-pressed="' + (die.id === selectedDie) + '">' + face +
+    '<span class="die-statuses">' + statusMarks(die.statuses.filter(id => id !== 'blind')) + '</span></button>';
 }
 
 function slotDisplay(rule) {
@@ -85,12 +102,13 @@ function cardClasses(instance) {
   return 'card ' + spec.rarity + ' ' + spec.type + (instance.up ? ' upgraded' : '');
 }
 
-function cardOption(instance, action, value, active = false, locked = false) {
+function cardOption(instance, action, value, active = false, locked = false, price = '') {
   return '<button type="button" class="' + cardClasses(instance) + ' card-option' +
     (active ? ' picked' : '') + '" data-action="' + action + '" data-value="' + value + '"' +
     disabled(locked) + (action === 'draft' ? ' aria-pressed="' + active + '"' : '') + '>' + cardContents(instance) +
     '<span class="preview-slots">' + slotRules(instance).map(rule => '<span title="' + slotLabel(rule) + '">' +
-      slotDisplay(rule) + '</span>').join('') + (active ? icon('check','picked-mark') : '') + '</span></button>';
+      slotDisplay(rule) + '</span>').join('') + (active ? icon('check','picked-mark') : '') + '</span>' +
+    (price ? '<span class="card-price">' + price + '</span>' : '') + '</button>';
 }
 
 function combatCard(hand, index) {
@@ -102,32 +120,43 @@ function combatCard(hand, index) {
     return '<div class="empty-card" aria-label="Empty card slot"></div>';
   }
   const ready = game.ready(hand);
+  const stunned = hand.statuses.includes('stunned');
+  const description = statusDescription(hand.statuses);
+  const hiddenCharge = countdownTarget(hand) && game.remaining(hand) === null;
+  const castLabel = hiddenCharge ? 'Commit dice' : 'Cast';
   const countdown = countdownTarget(hand);
   const pending = game.battle.pending;
   const discardable = pending?.candidates.includes(index);
   const picked = pending?.selected.has(index);
-  const sockets = slotRules(hand).map((rule, i) => {
+  const normalSockets = slotRules(hand).map((rule, i) => {
     const dice = hand.sockets[i];
     const available = selectedDie !== null && game.canPlace(selectedDie,index,i);
-    const label = countdown ? game.remaining(hand) : slotDisplay(rule);
+    const label = countdown ? game.remaining(hand) ?? '?' : slotDisplay(rule);
     return '<div class="socket' + (countdown ? ' countdown' : '') + (available ? ' available' : '') +
       '" data-drop="card" data-index="' + index + '" data-socket="' + i + '">' +
       '<button type="button" class="slot-button" data-action="slot" data-value="' + index + ',' + i +
       '" title="' + slotLabel(rule) + '" aria-label="' + slotLabel(rule) +
-      (countdown ? ', ' + label + ' remaining' : '') + '"' + disabled(!game.canUse(hand)) + '>' +
+      (countdown ? hiddenCharge ? ', contains Blind dice' : ', ' + label + ' remaining' : '') + '"' + disabled(!game.canUse(hand)) + '>' +
       (countdown ? '<span>' + label + '</span>' : label) + '</button>' +
       (dice.length ? '<span class="socket-dice" data-count="' + dice.length + '">' +
         dice.map(die => dieFace(die, true)).join('') + '</span>' : '') + '</div>';
   }).join('');
-  return '<article class="' + cardClasses(hand) + (ready ? ' ready' : '') + (picked ? ' picked' : '') +
+  const stunSocket = '<div class="socket stun-socket" data-drop="card" data-index="' + index + '" data-socket="-1">' +
+    button('⚡ Unlock','slot',index + ',-1','slot-button',!!pending,'','Spend any die to unlock ' + cards[hand.key].name) + '</div>';
+  const sockets = stunned ? stunSocket : normalSockets;
+  return '<article class="' + cardClasses(hand) + statusClasses(hand.statuses) + (ready ? ' ready' : '') + (picked ? ' picked' : '') +
     '" data-hand="' + index + '"><button class="card-cast" data-action="' + (pending ? 'discard' : 'play') +
     '" data-value="' + index + '"' + disabled(pending ? !discardable : !ready) +
     (pending ? ' aria-pressed="' + !!picked + '"' : '') + ' aria-label="' +
-    (pending ? 'Discard ' : ready ? 'Cast ' : '') + cards[hand.key].name + '">' +
+    (pending ? 'Discard ' : ready ? castLabel + ' for ' : '') + cards[hand.key].name + '"' +
+    (description ? ' aria-description="' + description + '"' : '') + '>' +
     cardContents(hand) +
     (hand.key === 'lightning-rod' ? '<span class="card-charge">Charge ' + (game.battle.rodCharge.get(hand.id) ?? 0) + '</span>' : '') +
-    (ready && !pending ? '<span class="cast-indicator">Cast</span>' : '') + '</button><div class="combat-slots">' + sockets +
-    '</div></article>';
+    (ready && !pending ? '<span class="cast-indicator">' + castLabel + '</span>' : '') +
+    '</button><div class="combat-slots">' + sockets + '</div>' +
+    (description ? '<span class="card-statuses">' + statusMarks(hand.statuses) +
+      button('<span class="sr-only">' + description + '</span>','status-detail',index,'status-info',false,'question') + '</span>' : '') +
+    '</article>';
 }
 
 function stat(label, value, glyph, color = '') {
@@ -142,7 +171,11 @@ function intents(enemy) {
   return attack + (move.block ? stat('Block',move.block,'shield','ward') : '') +
     (move.strength ? stat('Gain Strength',move.strength,'fist','buff') : '') +
     (move.weak ? stat('Apply Weak',move.weak,'wind','hex') : '') +
-    (move.sap ? stat('Sap Strength and Dexterity',move.sap,'sap','hex') : '');
+    (move.sap ? stat('Sap Strength and Dexterity',move.sap,'sap','hex') : '') +
+    (move.status ? '<span class="status-intent effect-' + move.status.id + '" title="Next turn: ' +
+      statusDescription([move.status.id]) + '">' + statuses[move.status.id].mark + ' ' + move.status.count + '</span>' : '') +
+    (move.summon ? stat('Summon','', 'spark','hex') : '') +
+    (move.transform ? stat('Transform','', 'split','hex') : '');
 }
 
 function healthBar(hp, max, label) {
@@ -156,12 +189,28 @@ function enemyUnit(enemy, animate) {
   const battle = game.battle;
   const dead = enemy.hp <= 0;
   const targeted = battle.target === enemy.id;
+  const spec = foes[enemy.key];
+  const name = spec.name + (battle.enemies.filter(foe => foe.key === enemy.key).length > 1 ? ' ' + (enemy.id + 1) : '');
+  const glyphs = {striker:'blade',flurry:'wind',guard:'shield',ward:'crown',brute:'fist',hexer:'spark',engine:'hammer'};
+  const portrait = spec.art ? '<img alt="" src="./assets/' + enemy.key + '.webp" draggable="false">' :
+    '<span class="foe-placeholder ' + spec.shape + '">' + icon(glyphs[spec.shape]) + '</span>';
+  const move = enemyIntent(enemy);
+  const intent = [
+    move.damage !== undefined ? 'Attack ' + move.damage + (move.times ? ' times ' + move.times : '') : '',
+    move.block ? 'Gain ' + move.block + ' Block' : '',
+    move.strength ? 'Gain ' + move.strength + ' Strength' : '',
+    move.weak ? 'Apply ' + move.weak + ' Weak' : '',
+    move.sap ? 'Sap ' + move.sap + ' Strength and Dexterity' : '',
+    move.summon ? 'Summon a reinforcement' : '',
+    move.transform ? 'Transform into ' + foes[move.transform].name : '',
+    move.status ? 'Next turn, apply ' + statuses[move.status.id].name + ' to ' + move.status.count + ' ' +
+      statuses[move.status.id].target + (move.status.count === 1 ? '' : 's') : '',
+  ].filter(Boolean).join('. ');
   return '<button class="unit enemy ' + enemy.key + (targeted ? ' targeted' : '') + (dead ? ' fallen' : '') +
     (animate && battle.hit.includes(enemy.id) ? ' hit' : '') + '" data-action="target" data-value="' + enemy.id +
-    '" aria-label="Target ' + (battle.enemies.length > 1 ? 'Serpent ' + (enemy.id + 1) : route[game.room].name) +
+    '" aria-label="Target ' + name + '" aria-description="' + intent +
     '" aria-pressed="' + targeted + '"' + disabled(dead) + '><span class="intent">' + (dead ? '' : intents(enemy)) + '</span>' +
-    '<span class="sprite"><img alt="" src="./assets/' + enemy.key + '.webp" draggable="false"></span>' +
-    '<span class="unit-name">' + (enemy.key === 'serpent' ? 'Serpent ' + (enemy.id + 1) : route[game.room].name) + '</span>' +
+    '<span class="sprite">' + portrait + '</span><span class="unit-name">' + name + '</span>' +
     healthBar(enemy.hp,enemy.maxHp,'Enemy') + '<span class="unit-stats">' +
     (enemy.block ? stat('Block',enemy.block,'shield','ward') : '') +
     (enemy.strength ? stat('Strength',enemy.strength,'fist','buff') : '') +
@@ -184,6 +233,7 @@ function playerUnit(animate) {
     (battle.dexterity ? stat('Dexterity',battle.dexterity,'wind','buff') : '') +
     (battle.weak ? stat('Weak',battle.weak,'wind','hex') : '') +
     (battle.thorns ? stat('Thorns',battle.thorns,'blade','buff') : '') +
+    (battle.plating ? stat('Plating',battle.plating,'shield','ward') : '') +
     (battle.fury ? stat('Fury',battle.fury,'fist','buff') : '') +
     (battle.reduce ? stat('Reduce',battle.reduce,'shield','ward') : '') +
     (battle.survive ? stat('Last Stand',1,'heart','buff') : '') +
@@ -199,12 +249,13 @@ function combatView(animate) {
     '" data-action="reroll" data-value="" data-drop="reroll" title="Reroll" aria-label="Reroll, ' + battle.rerolls +
     ' remaining"' + disabled(!battle.rerolls || !!pending) + '>' + icon('reroll') + '<b>' + battle.rerolls + '</b></button>';
   const loose = battle.dice.filter(die => !diePositions.has(die.id));
-  const parked = [...diePositions.keys()].map(id => battle.dice.find(die => die.id === id));
+  const parked = [...diePositions.keys()].map(id => battle.dice.find(die => die.id === id)).filter(Boolean);
   const dice = '<div class="dice-tray" data-drop="pool" aria-label="Dice pool">' +
     (loose.length ? loose.map(die => dieFace(die)).join('') : '<span class="dice-empty">• • •</span>') + '</div>';
   return '<section class="combat"><div class="arena' + (battle.enemies.length > 1 ? ' elite' : '') + '">' +
-    '<div class="turn-label" tabindex="-1">Turn ' + battle.turn + '</div><div class="units">' + playerUnit(animate) +
-    '<div class="enemies">' + battle.enemies.map(enemy => enemyUnit(enemy, animate)).join('') + '</div></div>' +
+    '<div class="turn-label" tabindex="-1">Turn ' + battle.turn +
+    (battle.notice ? ' <span class="combat-notice">' + battle.notice + '</span>' : '') + '</div><div class="units">' + playerUnit(animate) +
+    '<div class="enemies">' + battle.enemies.filter(enemy => enemy.hp > 0).map(enemy => enemyUnit(enemy, animate)).join('') + '</div></div>' +
     '</div><div class="table"><div class="table-top"><div class="piles">' +
     stat('Draw pile',battle.draw.length,'deck') + stat('Discard pile',battle.discard.length,'discard') +
     (battle.exhaust.length ? stat('Exhaust and powers',battle.exhaust.length,'flame') : '') + '</div>' +
@@ -247,6 +298,62 @@ function rewardCards(keys, action, up = false) {
   return cardGrid(keys.map(key => cardOption({key,up},action,key)));
 }
 
+const terrain = {
+  normal:['Fight','blade'], event:['Event','question'], elite:['Elite','fist'],
+  camp:['Campfire','flame'], shop:['Shop','coin'], mountain:['Mountain','mountain'],
+  treasure:['Treasure','relic'], unknown:['Unexplored',''], cleared:['Explored','check'],
+};
+
+function mapView() {
+  const reachable = frontier(game.map);
+  const tiles = [...game.map.tiles].sort((a,b) => a.r+a.q/2-b.r-b.q/2 || a.q-b.q);
+  const cells = tiles.map(tile => {
+    const kind = visibleTile(tile,reachable);
+    const [name,glyph] = terrain[kind];
+    const last = tile.id === game.map.last;
+    const label = (last ? 'Current position' : name) + ', hex ' + tile.q + ', ' + tile.r;
+    const style = 'style="--hex-x:' + (50+tile.q*7.28) + '%;--hex-y:' +
+      (50+(tile.r+tile.q/2)*7.6) + '%"';
+    const classes = 'hex ' + kind + (last ? ' here' : '');
+    const face = '<span>' + (glyph ? icon(glyph) : '') + '</span>';
+    return reachable.has(tile.id) && !game.bossReady ?
+      '<button class="' + classes + '" ' + style + ' data-action="explore" data-value="' + tile.id +
+      '" aria-label="' + label + '" title="' + name + '">' + face + '</button>' :
+      '<span class="' + classes + '" ' + style + ' role="img" aria-label="' + label + '" title="' + name + '">' + face + '</span>';
+  }).join('');
+  const legend = ['normal','event','elite','camp','shop','mountain','treasure'].map(kind =>
+    '<span class="' + kind + '">' + icon(terrain[kind][1]) + terrain[kind][0] + '</span>').join('');
+  const action = game.bossReady ? button('Face the boss','boss','','button primary',false,'crown') : '';
+  return screen('Campaign map','<div class="hex-board" aria-label="Campaign hex board">' + cells +
+    '</div><div class="map-legend">' + legend + '</div>',action,'campaign-scene',
+    game.bossReady ? 'The boss is due. Unclaimed treasure will disappear.' : 'Choose a hex bordering explored territory.');
+}
+
+function relicTile(key) {
+  const relic = relics[key];
+  return '<div class="relic-tile">' + icon(relic.icon) + '<strong>' + relic.name +
+    '</strong><span>' + relic.text + '</span></div>';
+}
+
+function shopView() {
+  const cardOffers = [];
+  const relicOffers = [];
+  for (const item of game.shop.options) {
+    const price = item.sold ? 'Sold' : item.price + ' gold' + (item.sale ? ' · Half price' : '');
+    if (item.kind === 'card') {
+      cardOffers.push('<div class="priced-card' + (item.sale ? ' sale' : '') + '">' +
+        cardOption({key:item.key},'shop',item.key,false,!game.canShop(item.key),price) + '</div>');
+    } else {
+      const relic = relics[item.key];
+      relicOffers.push(offer(relic.name,price + ' · ' + relic.text,relic.icon,'shop',item.key,!game.canShop(item.key),item.sold));
+    }
+  }
+  const removal = offer('Remove a card',game.shop.removed ? 'Used' : game.removalPrice + ' gold',
+    'blade','shop','remove',!game.canShop('remove'),game.shop.removed);
+  return screen('Shop',cardGrid(cardOffers,'shop-cards') + offerList([...relicOffers,removal]),
+    button('Leave shop','leave-shop','','button primary'),'shop-scene','','coin');
+}
+
 function roomView(animate) {
   switch (game.phase) {
     case 'draft':
@@ -257,41 +364,42 @@ function roomView(animate) {
         cardGrid(game.draft.map(key => cardOption({key},'draft',key,game.selected.has(key),
           game.selected.size === 3 && !game.selected.has(key))), 'draft-grid') +
         '<div class="scene-footer">' + button('Enter the forge','confirm-draft','','button primary',game.selected.size !== 3,'door') + '</div></div></section>';
+    case 'map': return mapView();
     case 'battle': return combatView(animate);
-    case 'reward':
-      return screen('Spoils',rewardCards(game.rewardCards,'reward'),button('Skip','reward'),'','Choose one card','relic');
+    case 'reward': {
+      const boss = game.battle.kind === 'boss';
+      return screen(boss ? 'Act cleared' : 'Spoils',
+        (game.rewardRelic ? '<div class="treasure-list">' + relicTile(game.rewardRelic) + '</div>' : '') +
+        rewardCards(game.rewardCards,'reward'),button('Skip card','reward'),'',
+        boss ? 'Fully healed. Choose a rare card.' : '+' + game.rewardGold + ' gold. Choose a card.', 'relic');
+    }
     case 'event':
       return screen(game.event.name,offerList(game.event.options.map(([name, details, action]) =>
         offer(name,details,'spark','event',action,!game.canEvent(action)))),'','',game.event.text,'question');
-    case 'shop':
-      return screen('Shop',offerList(game.shop.options.map(key =>
-        offer(wares[key].name,wares[key].text,wares[key].icon,'shop',key,!game.canShop(key),game.shop.used.includes(key)))),
-      button(game.shop.left ? 'Leave shop' : 'Continue','leave-shop','','button primary'),'',
-      game.shop.left === 1 ? '1 choice left' : game.shop.left + ' choices left','die');
+    case 'shop': return shopView();
     case 'choice': {
-      const {mode, options, up, cost, second} = game.choice;
+      const {mode, options, up, cost, origin} = game.choice;
       const titles = {new:'Choose a card', upgrade:'Upgrade a card', remove:'Remove a card', transform:'Transform a card', relic:'Choose a relic'};
       const choices = mode === 'new' ? rewardCards(options,'choose-key',up) : mode === 'relic' ?
         offerList(options.map(key => offer(relics[key].name,relics[key].text,relics[key].icon,'choose-key',key))) :
         cardGrid(options.map(card => cardOption(mode === 'upgrade' ? {...card,up:true} : card,'choose-id',card.id)), 'deck-grid');
-      return screen(titles[mode],choices,second ? '' : button('Back','cancel-choice'),'',
-        cost ? 'Costs ' + cost + ' HP' : second ? 'Second common card' : '', 'deck');
+      return screen(titles[mode],choices,button('Back','cancel-choice'),'',
+        origin === 'shop' ? 'Costs ' + game.removalPrice + ' gold' : cost ? 'Costs ' + cost + ' HP' : '', 'deck');
     }
     case 'treasure':
-      return screen('Treasure', '<div class="treasure-list">' + game.treasure.map(key =>
-        '<div class="relic-tile">' + icon(relics[key].icon) + '<strong>' + relics[key].name +
-        '</strong><span>' + relics[key].text + '</span></div>').join('') + '</div>',
-      button('Take relics','treasure','','button primary'),'','','relic');
+      return screen('Treasure',game.treasure ? '<div class="treasure-list">' + relicTile(game.treasure) + '</div>' : '',
+        button(game.treasure ? 'Take relic' : 'Continue','treasure','','button primary'),'',
+        game.treasure ? '' : 'Every relic has been claimed.','relic');
     case 'camp':
       return screen('Campsite',offerList([
         offer('Rest','Heal ' + game.restAmount() + ' HP.','flame','camp','rest'),
-        offer('Upgrade','Upgrade one card.','hammer','camp','upgrade',game.deck.every(card => card.up)),
+        offer('Upgrade','Upgrade one card.','hammer','camp','upgrade',!game.deck.some(canUpgrade)),
       ]),'','','','flame');
     case 'victory':
     case 'defeat': {
       const win = game.phase === 'victory';
-      return screen(win ? 'Act cleared' : 'Run ended','',button('New run','restart','','button primary'),'ending',
-        win ? 'Spider Queen defeated' : route[game.room].name + ' defeated you',win ? 'crown' : 'flame');
+      return screen(win ? 'Campaign cleared' : 'Run ended','',button('New run','restart','','button primary'),'ending',
+        encounters[game.battle.encounter].name + (win ? ' defeated' : ' defeated you'),win ? 'crown' : 'flame');
     }
     default: return '';
   }
@@ -314,7 +422,16 @@ function render({animate = false, focus = null} = {}) {
   }
 }
 
+function showStatuses(ids = Object.keys(statuses)) {
+  inspect.innerHTML = '<div class="dialog-heading"><h2>Combat statuses</h2>' +
+    button('', 'close-inspect','','icon-button',false,'close','Close') + '</div><dl class="status-guide">' +
+    ids.map(id => '<div class="effect-' + id + '"><dt>' + statuses[id].mark + ' ' + statuses[id].name +
+      '</dt><dd>' + statuses[id].text + '</dd></div>').join('') + '</dl>';
+  inspect.showModal();
+}
+
 function inspectRun(kind) {
+  if (kind === 'statuses') return showStatuses();
   const deck = kind === 'deck';
   inspect.innerHTML = '<div class="dialog-heading"><h2>' + (deck ? 'Deck' : 'Relics') + '</h2>' +
     button('', 'close-inspect','','icon-button',false,'close','Close') + '</div>' +
@@ -340,6 +457,8 @@ function handleAction(action, value) {
       return true;
     case 'draft': return game.selectDraft(value);
     case 'confirm-draft': return game.confirmDraft();
+    case 'explore': return game.explore(value);
+    case 'boss': return game.startBoss();
     case 'target': return game.targetEnemy(Number(value));
     case 'play': return game.play(Number(value));
     case 'end-turn': return game.endTurn();
@@ -374,7 +493,10 @@ function settleDie(target, id, point = null) {
   const die = placed === true ? source.die : placed;
   diePositions.delete(id);
   selectedDie = null;
-  render({focus:point ? null : '[data-die="' + die.id + '"]'});
+  if (game.phase !== 'battle') diePositions.clear();
+  const stun = Number(socket) === -1;
+  render({focus:point ? null : stun ? '[data-hand="' + index + '"] .slot-button' : '[data-die="' + die.id + '"]'});
+  if (stun) say(game.battle?.line ?? 'Stun cleared');
   const element = room.querySelector('[data-die="' + die.id + '"]');
   if (point && element && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const rect = element.getBoundingClientRect();
@@ -384,7 +506,7 @@ function settleDie(target, id, point = null) {
       {transform:'translate(0,0) scale(1)',zIndex:5}],{duration:145,easing:'cubic-bezier(.45,0,.25,1)'});
   }
   const hand = game.battle?.hand[index];
-  if (hand && game.ready(hand)) say(cards[hand.key].name + ' is ready.');
+  if (hand && game.ready(hand) && game.remaining(hand) !== null) say(cards[hand.key].name + ' is ready.');
   return true;
 }
 
@@ -402,6 +524,7 @@ document.addEventListener('click', event => {
   if (!element || element.disabled) return;
   const {action, value} = element.dataset;
   if (action === 'inspect') { inspectRun(value); return; }
+  if (action === 'status-detail') { showStatuses(game.battle.hand[Number(value)].statuses); return; }
   if (action === 'close-inspect') { inspect.close(); return; }
   if (action === 'slot' && selectedDie !== null) {
     settleDie(element.closest('[data-drop]'),selectedDie);
@@ -469,7 +592,8 @@ room.addEventListener('pointermove', event => {
   if (!drag.ghost && Math.hypot(event.clientX - drag.x,event.clientY - drag.y) > 5) {
     drag.ghost = drag.element.cloneNode(true);
     drag.ghost.removeAttribute('data-die');
-    drag.ghost.className = 'die die-ghost';
+    drag.ghost.classList.remove('slotted','parked','selected');
+    drag.ghost.classList.add('die-ghost');
     drag.ghost.tabIndex = -1;
     drag.ghost.setAttribute('aria-hidden','true');
     document.body.append(drag.ghost);
