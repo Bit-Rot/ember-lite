@@ -9,7 +9,7 @@ const priorities = {
   broadsword:21,'battle-axe':19,slingshot:19,'lightning-rod':17,scissors:18,
   'battering-ram':16,'half-moon-charm':12,'midnight-charm':20,'crystal-sword':19,
   'rusty-sword':14,'copper-shield':14,'thick-skin':13,'juggling-ball':16,
-  quarterstaff:15,'iron-shield':9,claw:16,'toxic-ooze':17,boomerang:6,'nail-bat':0,
+  quarterstaff:15,'iron-shield':9,claw:16,'toxic-ooze':17,'nail-bat':0,
 };
 
 function preferred(keys) {
@@ -73,7 +73,7 @@ function rate(game, plan) {
   const shield = amount => Math.min(Math.max(0,amount + battle.dexterity),Math.max(0,incoming - battle.block)) * .78;
   if (partial) return .72 - 2 * burn;
   const values = {
-    strike:() => hit(4+2*up), defend:() => shield(4+2*up), bash:() => hit(6+2*up)+2,
+    strike:() => hit(face+2*up), defend:() => shield(face+2*up), bash:() => hit(6+2*up)+2,
     splitter:() => 5.5+face/4, hammer:() => hit(12+6*up), sand:() => 4.8+shield(2+2*up),
     balanced:() => hit(3+2*up)+shield(3+2*up), lucky:() => 4.1, uppercut:() => hit(1,3+up),
     jab:() => hit(3+2*up)+Math.min(7,2.6*(battle.dice.length-1)), quick:() => hit(5)+1,
@@ -82,8 +82,7 @@ function rate(game, plan) {
     boulder:() => hit(8+4*up)+2, angry:() => 9, shields:() => 2.5,
     impervious:() => shield(30+10*up), calculus:() => 5,
     'battering-ram':() => hit(2*battle.block), 'battle-axe':() => hit(2*face),
-    blight:() => target.poison * 2, boomerang:() => hit(2*face)-Math.max(0,(up ? 3 : face)-battle.block)*2,
-    'boxing-gloves':() => face === 1 ? shield((1+up)*3) : hit(face),
+    blight:() => target.poison * 2,
     broadsword:() => hit(face+2+up), buckler:() => shield(4), candle:() => -.5,
     'chocolate-cookie':() => 9, claw:() => hit(face)+1.7,
     'copper-shield':() => shield(2*(face+up)),
@@ -99,10 +98,9 @@ function rate(game, plan) {
     quarterstaff:() => hit(face)+(face === 4 ? 5 : 0),
     'rusty-sword':() => hit(game.hp*2 < game.maxHp ? face*2 : face),
     scissors:() => hit(face)+10, 'shield-bash':() => hit(battle.block),
-    'sine-wave':() => 3, singularity:() => face === 1 ? -1 : .5,
+    'sine-wave':() => up ? 5 : 3, singularity:() => face === 1 ? -1 : .5,
     slingshot:() => hit(6)+5, 'small-shield':() => shield(face+up),
     'snake-eye-charm':() => 7, 'spiked-shield':() => face % 2 ? shield(face) : hit(face),
-    sword:() => hit(face+up), 'target-shield':() => shield(face),
     'thick-skin':() => shield(face)+Math.min(3,Math.max(0,incoming-battle.block)),
     'toxic-ooze':() => hit(face)+(face === 6 ? 4+up : 0),
   };

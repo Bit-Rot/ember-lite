@@ -195,8 +195,11 @@ function cast(game, index, ...faces) {
 test('Warrior starters, draft, rewards, shops, events and transforms use their own pool', () => {
   const game = new Game(seededRandom('warrior-pool'),'warrior');
   assert.deepEqual(game.deck.map(card => card.key),[...Array(5).fill('strike'),...Array(5).fill('defend')]);
-  assert.deepEqual(Object.values(game.pool).map(tier => tier.length),[17,16,7]);
-  assert.equal(new Set(warriorKeys).size,40);
+  assert.deepEqual(Object.values(game.pool).map(tier => tier.length),[13,16,7]);
+  assert.equal(new Set(warriorKeys).size,36);
+  for (const key of ['boomerang','boxing-gloves','sword','target-shield']) {
+    assert.ok(!warriorKeys.includes(key));
+  }
   const knightOffers = Object.values(characters.knight.pool).flat();
   assert.ok(knightOffers.every(key => !warriorKeys.includes(key)));
   const inPool = keys => assert.ok(keys.every(key => warriorKeys.includes(key)));
@@ -354,9 +357,9 @@ test('Fury repeats effects while spending dice, Block and stored charge once', (
 });
 
 test('Reduce, Last Stand and Nail Bat apply at the proper point in the turn', () => {
-  const {game,battle} = warriorBattle(['boxing-gloves',true],['last-stand',true],['nail-bat']);
+  const {game,battle} = warriorBattle(['thick-skin',true],['last-stand',true],['nail-bat']);
   assert.equal(game.hp,46);
-  cast(game,battle.hand.findIndex(hand => hand?.key === 'boxing-gloves'),1);
+  cast(game,battle.hand.findIndex(hand => hand?.key === 'thick-skin'),1);
   game.endTurn();
   assert.equal(game.hp,42);
   assert.equal(battle.reduce,0);
@@ -367,18 +370,63 @@ test('Reduce, Last Stand and Nail Bat apply at the proper point in the turn', ()
   assert.equal(battle.survive,false);
 });
 
-test('Polar Star respects turn parity and Sine Wave handles both ends of the die range', () => {
-  const {game,battle} = warriorBattle(['polar-star'],['polar-star',true],['sine-wave'],['sine-wave',true]);
-  const find = (key, up) => battle.hand.findIndex(hand => hand?.key === key && hand.up === up);
+test('Strike and Defend use the committed face and add two after an upgrade', () => {
+  for (const up of [false,true]) {
+    for (const face of [1,6]) {
+      const {game,battle,enemy} = warriorBattle(['strike',up],['defend',up]);
+      cast(game,battle.hand.findIndex(hand => hand?.key === 'strike'),face);
+      cast(game,battle.hand.findIndex(hand => hand?.key === 'defend'),face);
+      assert.equal(100-enemy.hp,face+2*Number(up));
+      assert.equal(battle.block,face+2*Number(up));
+    }
+  }
+});
+
+test('Polar Star respects turn parity', () => {
+  const {game,battle} = warriorBattle(['polar-star'],['polar-star',true]);
+  const find = up => battle.hand.findIndex(hand => hand?.key === 'polar-star' && hand.up === up);
   const [die] = dice(game,4);
-  assert.equal(game.canPlace(die.id,find('polar-star',false),0),false);
-  assert.equal(game.canPlace(die.id,find('polar-star',true),0),true);
+  assert.equal(game.canPlace(die.id,find(false),0),false);
+  assert.equal(game.canPlace(die.id,find(true),0),true);
   game.endTurn();
   const [next] = dice(game,4);
-  assert.equal(game.canPlace(next.id,find('polar-star',false),0),true);
-  assert.equal(game.canPlace(next.id,find('polar-star',true),0),false);
-  cast(game,find('sine-wave',false),1,1);
-  assert.deepEqual(battle.dice.map(die => die.value),[2]);
-  cast(game,find('sine-wave',true),6,6);
-  assert.deepEqual(battle.dice.map(die => die.value),[6,1,6,1]);
+  assert.equal(game.canPlace(next.id,find(false),0),true);
+  assert.equal(game.canPlace(next.id,find(true),0),false);
+});
+
+test('upgrading Sine Wave at a campfire changes both dice, including 1 and 6', () => {
+  for (const [face,base,upgraded] of [
+    [1,[2],[2,2]], [3,[4,2],[4,4]], [6,[6,1,5],[6,1,6,1]],
+  ]) {
+    for (const up of [false,true]) {
+      const game = new Game(seededRandom('sine-wave-camp'),'warrior');
+      const wave = game.makeCard('sine-wave');
+      game.deck = [wave];
+      if (up) {
+        game.phase = 'camp';
+        assert.ok(game.camp(false));
+        assert.ok(game.choose(wave.id));
+      }
+      game.startBattle('sludge');
+      assert.equal(game.battle.hand[0].up,up);
+      cast(game,0,face,face);
+      assert.deepEqual(game.battle.dice.map(die => die.value),up ? upgraded : base);
+      assert.ok(game.battle.waiting.has(0));
+    }
+  }
+});
+
+test('Half Moon Charm refills its slot immediately with either version', () => {
+  for (const up of [false,true]) {
+    const {game,battle} = warriorBattle(['half-moon-charm',up],['strike']);
+    const index = battle.hand.findIndex(hand => hand?.key === 'half-moon-charm');
+    const charm = battle.hand[index];
+    cast(game,index,6);
+    assert.equal(battle.dice.length,up ? 2 : 1);
+    assert.equal(battle.dice.reduce((sum,die) => sum+die.value,0),6);
+    assert.equal(battle.waiting.has(index),false);
+    assert.equal(battle.exerted.length,0);
+    assert.ok(battle.hand[index]);
+    assert.notEqual(battle.hand[index],charm);
+  }
 });

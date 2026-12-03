@@ -14,6 +14,7 @@ Reloading starts a new run. Runs stay in memory.
 
 - The starting deck has four Strikes, four Defends, and one Bash. The Ember Knight begins at 48 HP and Spider Queen has 68 HP.
 - Select the Warrior at Neow to start with five Strikes and five Defends and draft from a separate card pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
+- Strike deals damage and Defend grants Block equal to the die spent. Each upgrade adds 2 to that effect.
 - Both characters start at 48 HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 54 fights, 38 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
 - Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully, offer a rare card from three choices, and permanently add one die to every turn’s opening roll. The final boss ends the campaign.

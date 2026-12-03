@@ -54,7 +54,7 @@ test('opening effects stack and clear or decay at the correct point', () => {
   assert.equal(battle.hand.filter(card => card?.up).length,4);
   assert.equal(game.deck.filter(card => card.up).length,0);
   const index = battle.hand.findIndex(card => card?.key === 'strike');
-  game.placeDie(battle.dice[0].id,index,0);
+  game.placeDie(game.addDie(4).id,index,0);
   game.play(index);
   assert.equal(battle.hand[index].up,false);
   assert.equal(enemy.hp,enemy.maxHp+11);
@@ -74,12 +74,13 @@ test('third-turn bonuses stack, and Skipping Flint fires once per three attacks 
   const {battle} = game;
   const enemy = battle.enemies[0];
   enemy.hp = 200;
+  const remainingHp = enemy.hp - battle.dice.reduce((sum,die) => sum+die.value,0) - 3;
   for (let i = 0; i < 3; i++) {
     const index = battle.hand.findIndex(card => card?.key === 'strike');
     assert.ok(game.placeDie(battle.dice[0].id,index,0));
     assert.ok(game.play(index));
   }
-  assert.equal(enemy.hp,185);
+  assert.equal(enemy.hp,remainingHp);
   game.endTurn();
   assert.equal(battle.dice.length,3);
   assert.equal(battle.attacks,0);
@@ -87,5 +88,5 @@ test('third-turn bonuses stack, and Skipping Flint fires once per three attacks 
   game.endTurn();
   assert.equal(battle.dice.length,6);
   assert.equal(battle.rerolls,2);
-  assert.equal(enemy.hp,185);
+  assert.equal(enemy.hp,remainingHp);
 });

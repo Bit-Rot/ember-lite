@@ -221,6 +221,34 @@ try {
     await phone.close();
   }
 
+  // This seed reaches an early campfire before a fight that opens with two 2s.
+  for (const [up,width,height] of [[false,1280,720],[true,390,844]]) {
+    const page = await open('browser-sine-wave-300',width,height);
+    const click = (key,value) => activate(page,action(page,key,value));
+    await click('character','warrior');
+    await draft(page,['sine-wave','small-shield','broadsword']);
+    await click('explore','0,-1');
+    await click('event','leave');
+    await click('explore','-1,-1');
+    await click('camp',up ? 'upgrade' : 'rest');
+    if (up) {
+      await activate(page,page.getByRole('button',{name:/Sine Wave/}));
+    }
+    await click('explore','1,0');
+    const wave = page.locator('[data-hand]').filter({has:page.locator('.card-name').getByText('Sine Wave',{exact:false})});
+    const slot = await wave.getAttribute('data-hand');
+    assert.equal(await wave.locator('.card-name sup').count(),Number(up));
+    assert.match(await wave.locator('.card-text').innerText(),up ? /Increase both dice by 1/ : /Decrease the second by 1/);
+    for (const index of [0,1]) {
+      await activate(page,page.locator('.dice-tray').getByRole('button',{name:'Die 2',exact:true}).first());
+      await click('slot',slot + ',' + index);
+    }
+    await click('play',slot);
+    const pips = await page.locator('.dice-tray .die').evaluateAll(dice => dice.map(die => die.querySelectorAll('i').length));
+    assert.deepEqual(pips,up ? [6,3,3] : [6,3,1]);
+    await page.close();
+  }
+
   for (const [character,seed,width,height] of [['knight','ember-10',1280,720],['warrior','ember-3',390,844]]) {
     const complete = await open(seed,width,height);
     const {game,actions} = playthrough(seed,character);
@@ -255,7 +283,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed desktop, 390px and 320px map and shop, Blind drag and touch, Stunned touch, and both full campaigns.');
+  console.log('Chromium passed desktop, 390px and 320px map and shop, Blind drag and touch, Stunned touch, both Sine Wave versions, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

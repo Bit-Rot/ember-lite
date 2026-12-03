@@ -511,7 +511,7 @@ function settleDie(target, id, point = null) {
 }
 
 document.addEventListener('click', event => {
-  if (suppressClick) return;
+  if (suppressClick && event.detail > 0) return;
   const die = event.target.closest('[data-die]');
   if (die && game.phase === 'battle' && !game.battle.pending) {
     const id = Number(die.dataset.die);

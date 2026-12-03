@@ -1,6 +1,6 @@
 # Warrior card record
 
-The Warrior has 40 cards in the offer pool. The 37 removals below account for the rest of the base-game equipment catalog. Poison is the enemy-status exception.
+The Warrior has 36 cards in the offer pool. The 41 removals below account for the rest of the base-game equipment catalog. Poison is the enemy-status exception.
 
 ## Keep
 
@@ -23,18 +23,6 @@ The **Before** entry records the source description and its upgrade. The **After
 - **Before** `[(24)]` Double the enemy's Poison. **Upgrade** `[(18)]` Same effect.
 - **After** `[(24)]` Double the enemy’s Poison.
 - **After upgrade** `[(18)]` Double the enemy’s Poison.
-
-### Boomerang
-
-- **Before** `[*]` Deal damage equal to twice the die's value. Take damage equal to the die's value. **Upgrade** Take 3 damage instead.
-- **After** `[*]` Deal damage equal to twice the die’s value. Take damage equal to its value.
-- **After upgrade** `[*]` Deal damage equal to twice the die’s value. Take 3 damage.
-
-### Boxing Gloves
-
-- **Before** `[5-]` Deal damage equal to the die's value. On a 1, gain 1 Reduce in place of the damage. **Upgrade** Gain 2 Reduce on a 1.
-- **After** `[5-]` Deal damage equal to the die’s value. On a 1, gain 1 Reduce instead.
-- **After upgrade** `[5-]` Deal damage equal to the die’s value. On a 1, gain 2 Reduce instead.
 
 ### Broadsword
 
@@ -105,8 +93,8 @@ The **Before** entry records the source description and its upgrade. The **After
 ### Half Moon Charm
 
 - **Before** `[(6)]` Gain a die showing 6. **Upgrade** Gain two dice that add up to 6.
-- **After** `[(6)]` Gain a die showing 6. **Exert.**
-- **After upgrade** `[(6)]` Gain two dice that add up to 6. **Exert.**
+- **After** `[(6)]` Gain a die showing 6.
+- **After upgrade** `[(6)]` Gain two dice that add up to 6.
 
 ### Iron Shield
 
@@ -189,7 +177,7 @@ The **Before** entry records the source description and its upgrade. The **After
 ### Sine Wave
 
 - **Before** `[**]` Increase one die by 1 and decrease the other by 1. An increase from 6 gives a 6 and a 1. A decrease from 1 consumes that die. **Upgrade** Increase both dice by 1.
-- **After** `[**]` Increase one die by 1 and decrease the other by 1. A 7 splits into a 6 and a 1. A 0 disappears. **Exert.**
+- **After** `[**]` Increase the first die by 1. Decrease the second by 1. A 7 splits into a 6 and a 1. A 0 disappears. **Exert.**
 - **After upgrade** `[**]` Increase both dice by 1. Each 7 splits into a 6 and a 1. **Exert.**
 
 ### Singularity
@@ -222,18 +210,6 @@ The **Before** entry records the source description and its upgrade. The **After
 - **After** `[5-]` On an even die, deal damage equal to its value. On an odd die, gain that much Block.
 - **After upgrade** `[*]` On an even die, deal damage equal to its value. On an odd die, gain that much Block.
 
-### Sword
-
-- **Before** `[*]` Deal damage equal to the die's value. **Upgrade** Deal 1 additional damage.
-- **After** `[*]` Deal damage equal to the die’s value.
-- **After upgrade** `[*]` Deal damage equal to the die’s value plus 1.
-
-### Target Shield
-
-- **Before** `[2-]` Gain Shield equal to the die's value. Reusable. **Upgrade** `[3-]` Same effect.
-- **After** `[2-]` Gain Block equal to the die’s value. **Reusable.**
-- **After upgrade** `[3-]` Gain Block equal to the die’s value. **Reusable.**
-
 ### Thick Skin
 
 - **Before** `[3-]` Gain Shield equal to the die's value. Return the die. **Upgrade** Also gain 1 Reduce.
@@ -249,6 +225,8 @@ The **Before** entry records the source description and its upgrade. The **After
 ## Remove
 
 - **Battle Cry** Applies Weaken.
+- **Boomerang** Removed from the Warrior pool.
+- **Boxing Gloves** Removed from the Warrior pool.
 - **Bump** The upgrade specifies two uses per turn.
 - **Capacitor** Deals shock damage and applies Shock.
 - **Counter Spell** Checks enemy rolls and applies Lock. The upgrade specifies two uses per turn.
@@ -280,6 +258,8 @@ The **Before** entry records the source description and its upgrade. The **After
 - **Snowball** Deals ice damage and applies Freeze.
 - **Spatula** The upgrade specifies three uses per turn.
 - **Staff** Deals fire damage and applies Burn.
+- **Target Shield** Removed from the Warrior pool.
+- **Sword** Removed from the Warrior pool.
 - **Tazer** Deals shock damage and applies Shock.
 - **Trident** Applies Freeze and Shock.
 - **Venus Fly Trap** Heals HP.

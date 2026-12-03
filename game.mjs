@@ -494,6 +494,7 @@ export class Game {
     const activation = {
       target:battle.enemies.find(enemy => enemy.id === battle.target && enemy.hp > 0),
       input:hand.sockets[0][0],
+      secondInput:hand.sockets[1]?.[0],
       rodCharge:battle.rodCharge.get(hand.id) ?? 0,
       currentBlock:battle.block,
     };
@@ -566,8 +567,8 @@ export class Game {
     const value = input?.value;
     const up = Number(hand.up);
     switch (hand.key) {
-      case 'strike': this.hit(4 + 2 * up); break;
-      case 'defend': this.block(4 + 2 * up); break;
+      case 'strike': this.hit(value + 2 * up); break;
+      case 'defend': this.block(value + 2 * up); break;
       case 'bash': this.hit(6 + 2 * up); target.vulnerable += 2 + up; break;
       case 'splitter':
         this.addDie(Math.floor(value / 2));
@@ -601,18 +602,13 @@ export class Game {
     }
   }
 
-  resolveWarriorCard(key, up, {target,input,currentBlock,rodCharge}, repeated) {
+  resolveWarriorCard(key, up, {target,input,secondInput,currentBlock,rodCharge}, repeated) {
     const battle = this.battle;
     const value = input?.value;
     switch (key) {
       case 'battering-ram': if (currentBlock) this.hit(2 * currentBlock); break;
       case 'battle-axe': case 'polar-star': this.hit(2 * value); break;
       case 'blight': if (target) target.poison *= 2; break;
-      case 'boomerang': this.hit(2 * value); this.damagePlayer(up ? 3 : value); break;
-      case 'boxing-gloves':
-        if (value === 1) battle.reduce += 1 + up;
-        else this.hit(value);
-        break;
       case 'broadsword': this.hit(value + 2 + up); break;
       case 'buckler': this.block(4); break;
       case 'candle': this.damagePlayer(1,{piercing:true}); this.addDie(value + (up ? 1 : -1)); break;
@@ -627,7 +623,7 @@ export class Game {
         else this.block(value + 2 * up);
         break;
       case 'crystal-sword': this.hit(3 * value); break;
-      case 'dagger': case 'sword': this.hit(value + up); break;
+      case 'dagger': this.hit(value + up); break;
       case 'detonator': if (target?.poison) this.hit(target.poison); break;
       case 'fireworks': {
         const stacks = target ? target.block + target.strength + target.weak + target.vulnerable + target.poison : 0;
@@ -653,13 +649,14 @@ export class Game {
       case 'rusty-sword': this.hit(this.hp * 2 < this.maxHp ? 2 * value : value); break;
       case 'scissors': this.hit(value); this.splitDie(value); break;
       case 'shield-bash': if (currentBlock) this.hit(currentBlock); break;
-      case 'sine-wave':
-        for (let i = 0; i < 1 + up; i++) {
-          this.addDie(Math.min(value + 1,6));
-          if (value === 6) this.addDie(1);
+      case 'sine-wave': {
+        const faces = [value + 1, secondInput.value + (up ? 1 : -1)];
+        for (const face of faces) {
+          if (face > 0) this.addDie(Math.min(face,6));
+          if (face > 6) this.addDie(1);
         }
-        if (!up && value > 1) this.addDie(value - 1);
         break;
+      }
       case 'singularity': this.addDie(1); break;
       case 'slingshot': this.hit(6); this.addDie(d6(this.rng),input.statuses.filter(id => id !== 'frozen')); break;
       case 'snake-eye-charm': this.addDie(1); this.addDie(1); break;
@@ -667,7 +664,6 @@ export class Game {
         if (value % 2 === 0) this.hit(value);
         else this.block(value);
         break;
-      case 'target-shield': this.block(value); break;
       case 'thick-skin':
         this.block(value);
         battle.reduce += up;
