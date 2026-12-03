@@ -14,7 +14,8 @@ let drag = null;
 let suppressClick = false;
 const diePositions = new Map();
 
-const hud = document.querySelector('#hud');
+const hudStats = document.querySelector('#hud-stats');
+const runMenu = document.querySelector('#run-menu');
 const trail = document.querySelector('#trail');
 const room = document.querySelector('#room');
 const inspect = document.querySelector('#inspect');
@@ -28,12 +29,10 @@ function button(label, action, value = '', classes = 'button', locked = false, g
 }
 
 function renderHud() {
-  hud.innerHTML = '<div class="identity"><span class="brand-mark">' + icon('flame') +
-    '</span><span>Ember Odds</span></div><div class="hud-stats">' +
-    '<span class="health" title="Health">' + icon('heart') + '<b>' + game.hp + '</b><span> / ' + game.maxHp +
+  hudStats.innerHTML = '<span class="health" title="Health">' + icon('heart') + '<b>' + game.hp + '</b><span> / ' + game.maxHp +
     '</span></span>' + button('<span class="hud-label">Deck</span><b>' + game.deck.length + '</b>', 'inspect','deck','hud-button',false,'deck','Deck, ' + game.deck.length + ' cards') +
     button('<span class="hud-label">Relics</span><b>' + game.relics.length + '</b>', 'inspect','relic','hud-button',false,'relic','Relics, ' + game.relics.length) +
-    '<span class="gold" aria-label="' + game.gold + ' gold">' + icon('coin') + '<b>' + game.gold + '</b></span></div>';
+    '<span class="gold" aria-label="' + game.gold + ' gold">' + icon('coin') + '<b>' + game.gold + '</b></span>';
   const deadline = game.bossDeadline;
   trail.innerHTML = '<span class="act-label">Act ' + ['I','II','III'][game.act-1] + '</span>' +
     '<span>Map turn <b>' + game.map.turn + '</b></span>' +
@@ -512,6 +511,7 @@ function settleDie(target, id, point = null) {
 
 document.addEventListener('click', event => {
   if (suppressClick && event.detail > 0) return;
+  if (runMenu.open && !runMenu.contains(event.target)) runMenu.open = false;
   const die = event.target.closest('[data-die]');
   if (die && game.phase === 'battle' && !game.battle.pending) {
     const id = Number(die.dataset.die);
@@ -523,6 +523,17 @@ document.addEventListener('click', event => {
   const element = event.target.closest('[data-action]');
   if (!element || element.disabled) return;
   const {action, value} = element.dataset;
+  if (action === 'reset-run') {
+    runMenu.open = false;
+    game = newGame();
+    selectedDie = null;
+    diePositions.clear();
+    suppressClick = false;
+    inspect.replaceChildren();
+    render({focus:'h1'});
+    say('Run reset.');
+    return;
+  }
   if (action === 'inspect') { inspectRun(value); return; }
   if (action === 'status-detail') { showStatuses(game.battle.hand[Number(value)].statuses); return; }
   if (action === 'close-inspect') { inspect.close(); return; }
@@ -636,10 +647,15 @@ room.addEventListener('pointerup', event => stopDrag(event,true));
 room.addEventListener('pointercancel', event => stopDrag(event,false));
 room.addEventListener('lostpointercapture', event => stopDrag(event,false));
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !inspect.open && selectedDie !== null) {
+  if (event.key !== 'Escape' || inspect.open) return;
+  if (runMenu.open) {
+    runMenu.open = false;
+    runMenu.querySelector('summary').focus();
+  } else if (selectedDie !== null) {
     selectedDie = null;
     render();
   }
 });
 
+document.querySelector('.brand-mark').innerHTML = icon('flame');
 render();

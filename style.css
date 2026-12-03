@@ -17,7 +17,7 @@
 body { margin: 0; background: #111314; color: var(--bone); font: 16px var(--sans); }
 button { color: inherit; font: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
-button:focus-visible { outline: 2px solid #ffce85; outline-offset: 4px; }
+button:focus-visible, .run-menu summary:focus-visible { outline: 2px solid #ffce85; outline-offset: 4px; }
 h1:focus, .turn-label:focus { outline: none; }
 img { -webkit-user-drag: none; user-select: none; }
 .glyph { flex: none; display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -.2em; }
@@ -73,7 +73,7 @@ img { -webkit-user-drag: none; user-select: none; }
   border-radius: 50% 50% 44% 44%;
 }
 .hud-stats, .hud-button, .health { display: flex; align-items: center; }
-.hud-stats { gap: clamp(8px, 2.2vw, 25px); font-size: 14px; }
+.hud-stats { gap: clamp(8px, 2.2vw, 25px); margin-inline-start: auto; font-size: 14px; }
 .health { gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; color: #e9d6bd; }
 .health .glyph { color: #ed8b75; margin-right: 3px; }
 .health > span { color: var(--muted); }
@@ -87,6 +87,34 @@ img { -webkit-user-drag: none; user-select: none; }
 .hud-button .glyph { color: var(--gold); }
 .hud-button:hover { border-color: var(--amber); }
 .hud-button b { color: var(--muted); }
+.run-menu { position: relative; z-index: 20; flex: none; }
+.run-menu summary {
+  width: 42px;
+  height: 42px;
+  justify-content: center;
+  list-style: none;
+  color: var(--gold);
+  cursor: pointer;
+}
+.run-menu summary::-webkit-details-marker { display: none; }
+.run-menu summary::before {
+  content: '';
+  width: 18px;
+  height: 2px;
+  background: currentColor;
+  box-shadow: 0 -5px currentColor, 0 5px currentColor;
+}
+.run-menu[open] summary { border-color: var(--amber); }
+.run-menu-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  padding: 6px;
+  border: 1px solid #80634c;
+  border-radius: 6px;
+  background: #211c1a;
+  box-shadow: 0 8px 24px #000a;
+}
 
 .trail {
   display: flex;
@@ -798,10 +826,13 @@ button.hex:focus-visible { z-index: 2; outline-offset: 0; }
 }
 @media (max-width: 560px) {
   .hud { gap: 6px; padding-inline: 9px; }
-  .identity { gap: 5px; font-size: clamp(14px,4vw,20px); }
-  .identity .brand-mark { width: 23px; height: 23px; }
-  .hud-stats { gap: 6px; }
+  .identity { gap: 5px; font-size: clamp(14px,4vw,20px); line-height: 1; white-space: normal; }
+  .identity .brand-mark { flex: none; width: 23px; height: 23px; }
+  .hud-stats { gap: 5px; }
+  .hud-stats .health { gap: 3px; }
+  .hud-stats .health .glyph { margin-right: 0; }
   .hud-stats .glyph { width: 15px; height: 15px; }
+  .hud-stats .hud-button { gap: 4px; }
   .hud-button { padding-inline: 5px; }
 }
 @media (max-width: 375px) {

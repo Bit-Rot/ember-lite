@@ -146,6 +146,18 @@ try {
     assert.equal(await action(page,'shop',sale.key).isEnabled(),false);
     await activate(page,action(page,'leave-shop'));
     assert.equal(await phase(page),'map');
+    if (width === 320) {
+      await page.locator('#run-menu summary').tap();
+      await noHorizontalOverflow(page);
+      await page.getByRole('button',{name:'Reset run'}).tap();
+      assert.equal(await phase(page),'draft');
+      assert.equal(await page.locator('.gold').innerText(),'99');
+      assert.equal(await page.getByRole('button',{name:'Deck, 9 cards'}).count(),1);
+      assert.match(await page.locator('#trail').innerText(),/ACT I\s+Map turn 0\s+Boss at turn 16/);
+      assert.equal(await action(page,'confirm-draft').isEnabled(),false);
+      await draft(page,keys);
+      assert.equal(await page.locator('button.hex').count(),6);
+    }
     await page.close();
   }
 
@@ -196,6 +208,23 @@ try {
     await activate(page,action(page,'close-inspect'));
     await activate(page,action(page,'play',String(index)));
     assert.equal(await hidden.count(),0);
+    if (width === 1280) {
+      const menu = page.locator('#run-menu summary');
+      const reset = page.getByRole('button',{name:'Reset run'});
+      await menu.press('Enter');
+      assert.equal(await reset.isVisible(),true);
+      await page.keyboard.press('Tab');
+      assert.equal(await reset.evaluate(button => button === document.activeElement),true);
+      await page.keyboard.press('Escape');
+      assert.equal(await reset.isVisible(),false);
+      assert.equal(await menu.evaluate(summary => summary === document.activeElement),true);
+      await menu.press('Enter');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      assert.equal(await phase(page),'draft');
+      assert.equal(await page.locator('[data-die]').count(),0);
+      assert.equal(await page.locator('h1').evaluate(heading => heading === document.activeElement),true);
+    }
     await page.close();
   }
 
@@ -283,7 +312,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed desktop, 390px and 320px map and shop, Blind drag and touch, Stunned touch, both Sine Wave versions, and both full campaigns.');
+  console.log('Chromium passed desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Sine Wave versions, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
