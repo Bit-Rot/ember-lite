@@ -1,0 +1,287 @@
+# Warrior card record
+
+The Warrior has 40 cards in the offer pool. The 37 removals below account for the rest of the base-game equipment catalog. Poison is the enemy-status exception.
+
+## Keep
+
+The **Before** entry records the source description and its upgrade. The **After** entry records the playable base and upgraded versions. Upgrade placeholders are marked for manual editing.
+
+### Battering Ram
+
+- **Before** `[**]` Deal damage equal to twice your Shield. Spend all your Shield. **Upgrade** `[E]` Same effect.
+- **After** `[**]` Deal damage equal to twice your Block. Spend all your Block.
+- **After upgrade** `[E]` Deal damage equal to twice your Block. Spend all your Block.
+
+### Battle Axe
+
+- **Before** `[4-]` Deal damage equal to twice the die's value. **Upgrade** Uses one equipment space instead of two.
+- **After** `[4-]` Deal damage equal to twice the die’s value.
+- **Upgrade placeholder** `[4-]` **Same as base.**
+
+### Blight
+
+- **Before** `[(24)]` Double the enemy's Poison. **Upgrade** `[(18)]` Same effect.
+- **After** `[(24)]` Double the enemy’s Poison.
+- **After upgrade** `[(18)]` Double the enemy’s Poison.
+
+### Boomerang
+
+- **Before** `[*]` Deal damage equal to twice the die's value. Take damage equal to the die's value. **Upgrade** Take 3 damage instead.
+- **After** `[*]` Deal damage equal to twice the die’s value. Take damage equal to its value.
+- **After upgrade** `[*]` Deal damage equal to twice the die’s value. Take 3 damage.
+
+### Boxing Gloves
+
+- **Before** `[5-]` Deal damage equal to the die's value. On a 1, gain 1 Reduce in place of the damage. **Upgrade** Gain 2 Reduce on a 1.
+- **After** `[5-]` Deal damage equal to the die’s value. On a 1, gain 1 Reduce instead.
+- **After upgrade** `[5-]` Deal damage equal to the die’s value. On a 1, gain 2 Reduce instead.
+
+### Broadsword
+
+- **Before** `[*]` Deal damage equal to the die's value plus 2. **Upgrade** Deal damage equal to the die's value plus 3.
+- **After** `[*]` Deal damage equal to the die’s value plus 2.
+- **After upgrade** `[*]` Deal damage equal to the die’s value plus 3.
+
+### Buckler
+
+- **Before** `[(7)]` Gain 4 Shield. **Upgrade** `[(5)]` Same effect.
+- **After** `[(7)]` Gain 4 Block.
+- **After upgrade** `[(5)]` Gain 4 Block.
+
+### Candle
+
+- **Before** `[2+]` Lose 1 HP. Decrease the die by 1. Reusable. **Upgrade** `[5-]` Lose 1 HP. Increase the die by 1. Reusable.
+- **After** `[2+]` Lose 1 HP. Decrease the die by 1. **Exert.** **Reusable.**
+- **After upgrade** `[5-]` Lose 1 HP. Increase the die by 1. **Exert.** **Reusable.**
+
+### Chocolate Cookie
+
+- **Before** `[(12)]` Gain 1 Fury to repeat your next action. **Upgrade** `[(9)]` Same effect.
+- **After** `[(12)]` Gain 1 Fury to repeat your next cast’s effect.
+- **After upgrade** `[(9)]` Gain 1 Fury to repeat your next cast’s effect.
+
+### Claw
+
+- **Before** `[3-]` Deal damage equal to the die's value. Apply 1 Poison. **Upgrade** `[5-]` Same effect.
+- **After** `[3-]` Deal damage equal to the die’s value. Apply 1 Poison.
+- **After upgrade** `[5-]` Deal damage equal to the die’s value. Apply 1 Poison.
+
+### Copper Shield
+
+- **Before** `[*]` Gain Shield equal to twice the die's value. Once per battle. **Upgrade** Add 1 to the die's value before doubling it.
+- **After** `[*]` Gain Block equal to twice the die’s value. Exhaust.
+- **After upgrade** `[*]` Add 1 to the die’s value, then gain twice that much Block. Exhaust.
+
+### Crescent Moon Blade
+
+- **Before** `[*]` On even turns, deal damage equal to the die's value. On odd turns, gain that much Shield. **Upgrade** Add 2 to either result.
+- **After** `[*]` On even turns, deal damage equal to the die’s value. On odd turns, gain that much Block.
+- **After upgrade** `[*]` On even turns, deal damage equal to the die’s value plus 2. On odd turns, gain that much Block.
+
+### Crystal Sword
+
+- **Before** `[5-]` Deal damage equal to triple the die's value. Once per battle. **Upgrade** Uses one equipment space instead of two.
+- **After** `[5-]` Deal damage equal to triple the die’s value. Exhaust.
+- **Upgrade placeholder** `[5-]` **Same as base.**
+
+### Dagger
+
+- **Before** `[3-]` Deal damage equal to the die's value. Reusable. **Upgrade** Deal 1 additional damage.
+- **After** `[3-]` Deal damage equal to the die’s value. **Reusable.**
+- **After upgrade** `[3-]` Deal damage equal to the die’s value plus 1. **Reusable.**
+
+### Detonator
+
+- **Before** `[E]` Deal damage equal to the enemy's current Poison. **Upgrade** `[*]` Same effect.
+- **After** `[E]` Deal damage equal to the enemy’s current Poison.
+- **After upgrade** `[*]` Deal damage equal to the enemy’s current Poison.
+
+### Fireworks
+
+- **Before** `[E]` Deal 1 damage per stack of status effects on the enemy. **Upgrade** Deal 2 damage per stack.
+- **After** `[E]` Deal 1 damage per stack of status effects on the enemy.
+- **After upgrade** `[E]` Deal 2 damage per stack of status effects on the enemy.
+
+### Half Moon Charm
+
+- **Before** `[(6)]` Gain a die showing 6. **Upgrade** Gain two dice that add up to 6.
+- **After** `[(6)]` Gain a die showing 6. **Exert.**
+- **After upgrade** `[(6)]` Gain two dice that add up to 6. **Exert.**
+
+### Iron Shield
+
+- **Before** `[*]` Gain Shield equal to the die's value. **Upgrade** Gain 1 additional Shield.
+- **After** `[*]` Gain Block equal to the die’s value.
+- **After upgrade** `[*]` Gain Block equal to the die’s value plus 1.
+
+### Juggling Ball
+
+- **Before** `[3-]` Deal damage equal to the die's value. Roll a die. **Upgrade** `[4-]` Same effect.
+- **After** `[3-]` Deal damage equal to the die’s value. Roll a die. **Exert.**
+- **After upgrade** `[4-]` Deal damage equal to the die’s value. Roll a die. **Exert.**
+
+### Kite Shield
+
+- **Before** `[(14)]` Gain 8 Shield. **Upgrade** `[(10)]` Same effect.
+- **After** `[(14)]` Gain 8 Block.
+- **After upgrade** `[(10)]` Gain 8 Block.
+
+### Last Stand
+
+- **Before** `[(12)]` Survive the next lethal hit at 1 HP. This protection cannot stack. **Upgrade** `[(9)]` Same effect.
+- **After** `[(12)]` Survive your next lethal hit or HP loss at 1 HP. This protection cannot stack.
+- **After upgrade** `[(9)]` Survive your next lethal hit or HP loss at 1 HP. This protection cannot stack.
+
+### Lightning Rod
+
+- **Before** `[**]` Store damage as you take it. Deal damage equal to the stored amount, then clear it. **Upgrade** `[E]` Same effect.
+- **After** `[**]` While in hand, store HP lost. Deal damage equal to the stored amount, then clear it.
+- **After upgrade** `[E]` While in hand, store HP lost. Deal damage equal to the stored amount, then clear it.
+
+### Midnight Charm
+
+- **Before** `[(10)]` Gain two dice showing 6. **Upgrade** `[(5)]` Same effect.
+- **After** `[(10)]` Gain two dice showing 6. **Exert.**
+- **After upgrade** `[(5)]` Gain two dice showing 6. **Exert.**
+
+### Nail Bat
+
+- **Before** `[*]` Deal damage equal to the die's value plus 3. Lose 2 HP at the start of each turn while equipped. **Upgrade** Uses one equipment space instead of two.
+- **After** `[*]` Deal damage equal to the die’s value plus 3. Lose 2 HP if in hand at the start of your turn.
+- **Upgrade placeholder** `[*]` **Same as base.**
+
+### Pea Shooter
+
+- **Before** `[(5)]` Deal 2 damage. Reusable. **Upgrade** Deal 4 damage.
+- **After** `[(5)]` Deal 2 damage. **Reusable.**
+- **After upgrade** `[(5)]` Deal 4 damage. **Reusable.**
+
+### Polar Star
+
+- **Before** `[5-]` Deal damage equal to twice the die's value. Usable on even turns only. **Upgrade** Usable on odd turns only.
+- **After** `[5-]` Deal damage equal to twice the die’s value. Even turns only.
+- **After upgrade** `[5-]` Deal damage equal to twice the die’s value. Odd turns only.
+
+### Quarterstaff
+
+- **Before** `[E]` Deal damage equal to the die's value. On a 4, return the die. **Upgrade** `[*]` Same effect.
+- **After** `[E]` Deal damage equal to the die’s value. On a 4, return the die. **Exert.**
+- **After upgrade** `[*]` Deal damage equal to the die’s value. On a 4, return the die. **Exert.**
+
+### Rusty Sword
+
+- **Before** `[5-]` Deal damage equal to the die's value. Double it if you are below half HP. **Upgrade** Uses one equipment space instead of two.
+- **After** `[5-]` Deal damage equal to the die’s value. Double it if below half HP.
+- **Upgrade placeholder** `[5-]` **Same as base.**
+
+### Scissors
+
+- **Before** `[6]` Deal damage equal to the die's value. Split the die into two dice totaling its value. **Upgrade** `[E]` Same effect.
+- **After** `[6]` Deal damage equal to the die’s value. Split the die into two dice totaling its value. **Exert.**
+- **After upgrade** `[E]` Deal damage equal to the die’s value. Split the die into two dice totaling its value. **Exert.**
+
+### Shield Bash
+
+- **Before** `[**]` Deal damage equal to your current Shield. Keep your Shield. **Upgrade** `[E]` Same effect.
+- **After** `[**]` Deal damage equal to your current Block. Keep your Block.
+- **After upgrade** `[E]` Deal damage equal to your current Block. Keep your Block.
+
+### Sine Wave
+
+- **Before** `[**]` Increase one die by 1 and decrease the other by 1. An increase from 6 gives a 6 and a 1. A decrease from 1 consumes that die. **Upgrade** Increase both dice by 1.
+- **After** `[**]` Increase one die by 1 and decrease the other by 1. A 7 splits into a 6 and a 1. A 0 disappears. **Exert.**
+- **After upgrade** `[**]` Increase both dice by 1. Each 7 splits into a 6 and a 1. **Exert.**
+
+### Singularity
+
+- **Before** `[3+]` Turn the die into a 1. Reusable. **Upgrade** `[2+]` Same effect.
+- **After** `[3+]` Turn the die into a 1. **Exert.** **Reusable.**
+- **After upgrade** `[2+]` Turn the die into a 1. **Exert.** **Reusable.**
+
+### Slingshot
+
+- **Before** `[1]` Deal 6 damage. Reroll the die. **Upgrade** `[2-]` Same effect.
+- **After** `[1]` Deal 6 damage. Reroll the die. **Exert.**
+- **After upgrade** `[2-]` Deal 6 damage. Reroll the die. **Exert.**
+
+### Small Shield
+
+- **Before** `[3-]` Gain Shield equal to the die's value. **Upgrade** Gain 1 additional Shield.
+- **After** `[3-]` Gain Block equal to the die’s value.
+- **After upgrade** `[3-]` Gain Block equal to the die’s value plus 1.
+
+### Snake Eye Charm
+
+- **Before** `[(6)]` Gain two dice showing 1. **Upgrade** `[(3)]` Same effect.
+- **After** `[(6)]` Gain two dice showing 1. **Exert.**
+- **After upgrade** `[(3)]` Gain two dice showing 1. **Exert.**
+
+### Spiked Shield
+
+- **Before** `[5-]` On an even input, deal damage equal to the die's value. On an odd input, gain that much Shield. **Upgrade** `[*]` Same effect.
+- **After** `[5-]` On an even die, deal damage equal to its value. On an odd die, gain that much Block.
+- **After upgrade** `[*]` On an even die, deal damage equal to its value. On an odd die, gain that much Block.
+
+### Sword
+
+- **Before** `[*]` Deal damage equal to the die's value. **Upgrade** Deal 1 additional damage.
+- **After** `[*]` Deal damage equal to the die’s value.
+- **After upgrade** `[*]` Deal damage equal to the die’s value plus 1.
+
+### Target Shield
+
+- **Before** `[2-]` Gain Shield equal to the die's value. Reusable. **Upgrade** `[3-]` Same effect.
+- **After** `[2-]` Gain Block equal to the die’s value. **Reusable.**
+- **After upgrade** `[3-]` Gain Block equal to the die’s value. **Reusable.**
+
+### Thick Skin
+
+- **Before** `[3-]` Gain Shield equal to the die's value. Return the die. **Upgrade** Also gain 1 Reduce.
+- **After** `[3-]` Gain Block equal to the die’s value. Return the die. **Exert.**
+- **After upgrade** `[3-]` Gain Block equal to the die’s value. Gain 1 Reduce. Return the die. **Exert.**
+
+### Toxic Ooze
+
+- **Before** `[*]` Deal damage equal to the die's value. On a 6, apply 2 Poison. **Upgrade** Apply 3 Poison on a 6.
+- **After** `[*]` Deal damage equal to the die’s value. On a 6, apply 2 Poison.
+- **After upgrade** `[*]` Deal damage equal to the die’s value. On a 6, apply 3 Poison.
+
+## Remove
+
+- **Battle Cry** Applies Weaken.
+- **Bump** The upgrade specifies two uses per turn.
+- **Capacitor** Deals shock damage and applies Shock.
+- **Counter Spell** Checks enemy rolls and applies Lock. The upgrade specifies two uses per turn.
+- **Disco Ball** Checks enemy rolls. The upgrade specifies two uses per turn.
+- **Dramatic Exit** Heals HP on a finishing blow.
+- **Elastic Heart** Heals HP.
+- **Fireball** Deals fire damage and applies Burn.
+- **First Aid Kit** Heals HP.
+- **Fishing Net** Applies Lock.
+- **Flying Skull** Applies Curse.
+- **Gemstone Staff** Deals ice damage and applies Freeze.
+- **Hammer** Deals shock damage and applies Shock.
+- **Healing Crystal** Heals HP.
+- **Hookshot** Grants another use during the turn.
+- **Icecube** Applies Freeze.
+- **Ignite** Applies Burn.
+- **Katana** Specifies three uses per turn.
+- **Lucky Roll** The upgrade specifies two uses per turn.
+- **Matchstick** Applies Burn.
+- **Nightstick** Applies Shock.
+- **Parrying Dagger** Checks enemy rolls and applies Lock.
+- **Particle Accelerator** Explicit removal.
+- **Pickaxe** Deals weaken damage and applies Weaken. Specifies three uses per turn.
+- **Pirate Hook** Grants another use during the turn.
+- **Shovel** Deals weaken damage and applies Weaken.
+- **Shriek** Applies Curse.
+- **Six Shooter** Specifies three uses per turn and six when upgraded.
+- **Sledgehammer** Deals shock damage and applies Shock.
+- **Snowball** Deals ice damage and applies Freeze.
+- **Spatula** The upgrade specifies three uses per turn.
+- **Staff** Deals fire damage and applies Burn.
+- **Tazer** Deals shock damage and applies Shock.
+- **Trident** Applies Freeze and Shock.
+- **Venus Fly Trap** Heals HP.
+- **Whip** Deals fire damage and applies Burn.
+- **Wooden Stake** Has a vampire-specific effect.

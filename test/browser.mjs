@@ -201,6 +201,61 @@ try {
     await page.close();
   }
 
+  for (const [width,height] of [[1280,720],[390,844],[320,568]]) {
+    const touch = width < 600;
+    const page = await open('warrior-3109',width,height,touch);
+    const activate = locator => touch ? locator.tap() : locator.click();
+    const knight = action(page,'character','knight');
+    const warrior = action(page,'character','warrior');
+    assert.equal(await knight.getAttribute('aria-pressed'),'true');
+    await activate(warrior);
+    assert.equal(await warrior.getAttribute('aria-pressed'),'true');
+    await activate(page.getByRole('button',{name:'Deck, 10 cards'}));
+    assert.equal(await page.locator('dialog .card-name').filter({hasText:'Strike'}).count(),5);
+    assert.equal(await page.locator('dialog .card-name').filter({hasText:'Defend'}).count(),5);
+    await activate(page.getByRole('button',{name:'Close'}));
+    assert.deepEqual(await action(page,'draft','candle').locator('.card-keyword').allTextContents(),['Exert','Reusable']);
+    await activate(action(page,'draft','quarterstaff'));
+    await activate(knight);
+    assert.equal(await action(page,'draft','quarterstaff').count(),0);
+    await activate(warrior);
+    assert.equal(await action(page,'draft','quarterstaff').getAttribute('aria-pressed'),'false');
+    await capture(page,'warrior-draft-' + width);
+    for (const key of ['quarterstaff','claw','dagger']) await activate(action(page,'draft',key));
+    await activate(action(page,'confirm-draft'));
+    assert.equal(await page.locator('.player .unit-name').innerText(),'Warrior');
+    await visibleHand(page);
+    await capture(page,'warrior-combat-' + width);
+
+    const cast = async (value,index) => {
+      await activate(page.getByRole('button',{name:'Die ' + value,exact:true}));
+      await activate(action(page,'slot',index + ',0'));
+      await activate(action(page,'play',String(index)));
+    };
+    await cast(4,0);
+    assert.equal(await page.locator('[data-waiting="0"]').innerText(),'Refills next turn');
+    assert.equal(await page.getByRole('button',{name:'Die 4',exact:true}).count(),1);
+    await cast(1,3);
+    assert.equal(await page.locator('[data-hand="3"] .card-name').innerText(),'Dagger');
+    assert.equal(await action(page,'play','3').isEnabled(),false);
+    await cast(3,5);
+    assert.equal(await page.locator('[aria-label="Poison 1"]').count(),1);
+    await capture(page,'warrior-exert-' + width);
+    await activate(action(page,'end-turn'));
+    assert.equal(await page.locator('[data-waiting]').count(),0);
+    assert.equal(await page.locator('[aria-label="Poison 1"]').count(),0);
+    await visibleHand(page);
+    if (!touch) {
+      for (let turn = 0; turn < 20 && await action(page,'end-turn').count(); turn++) {
+        await activate(action(page,'end-turn'));
+      }
+      await activate(action(page,'restart'));
+      assert.equal(await warrior.getAttribute('aria-pressed'),'true');
+      assert.equal(await page.getByRole('button',{name:'Deck, 10 cards'}).count(),1);
+    }
+    await page.close();
+  }
+
   const complete = await open('pilot-65',1280,720);
   const {game,actions} = playthrough('pilot-65');
   assert.equal(game.phase,'victory');
@@ -226,7 +281,7 @@ try {
   assert.equal(await complete.locator('.draft-grid .card').count(),10);
   assert.deepEqual(errors,[]);
   assert.deepEqual(assetFailures,[]);
-  console.log(JSON.stringify({pointer:'passed',keyboard:'passed',touch:'passed',parking:'passed',squareSlots:'passed',viewports:[1280,390,320],
+  console.log(JSON.stringify({pointer:'passed',keyboard:'passed',touch:'passed',parking:'passed',squareSlots:'passed',warrior:'passed',viewports:[1280,390,320],
     run:'victory',actions:actions.length,remainingHP:game.hp,phases:[...phases]}));
 } finally {
   await browser.close();

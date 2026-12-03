@@ -11,6 +11,7 @@ Serve this directory with any static HTTP server. For example, use
 ## Prototype defaults
 
 - The starting deck has four Strikes, four Defends, and one Bash. The Ember Knight begins at 48 HP and Spider Queen has 68 HP.
+- Select the Warrior at Neow to start with five Strikes and five Defends and draft from a separate card pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
 - The fixed route visits Neow, Sludge, Gremlin, an event, the shop, four Serpents, treasure, the campsite, and Spider Queen. Three combat victories offer one optional card each. The boss ends the run.
 - Standard common, uncommon, and rare base odds are 60/37/3 for regular combat, 50/40/10 for elite combat, and 54/37/9 for the mixed shop offer. Combat rarity starts at a −5 percentage-point rare offset, gains a point per nonrare card generated, and resets upon generating a rare. The shop reads the offset. Tier-specific shop wares use their listed rareness.
 - Countdown dice can be retrieved during the turn. Ending the turn banks their pips on that card. The final die may overshoot the target. Splitter uses two positive dice whose faces sum to the original face.

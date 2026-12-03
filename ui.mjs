@@ -1,9 +1,9 @@
-import {cards, relics, route, wares} from './content.mjs';
+import {cards, characters, relics, route, wares} from './content.mjs';
 import {Game, countdownTarget, enemyIntent, seededRandom, slotRules} from './game.mjs';
 import {icon} from './icons.mjs';
 
 const seed = new URLSearchParams(location.search).get('seed');
-const newGame = () => new Game(seed ? seededRandom(seed) : Math.random);
+const newGame = character => new Game(seed ? seededRandom(seed) : Math.random, character);
 let game = newGame();
 let selectedDie = null;
 let drag = null;
@@ -54,7 +54,7 @@ function slotDisplay(rule) {
   if (rule === 'O') return 'Odd';
   if (rule === 'E') return 'Even';
   if (rule === '**' || rule === '***') return '≋';
-  if (rule === '3-' || rule === '4-' || rule === '5-') return '≤' + rule[0];
+  if (rule.endsWith('-')) return '≤' + rule[0];
   if (rule.endsWith('+')) return '≥' + rule[0];
   return rule;
 }
@@ -74,7 +74,10 @@ function cardContents(instance) {
   const spec = cards[instance.key];
   return '<div class="card-name">' + spec.name + (instance.up ? '<sup>+</sup>' : '') + '</div>' +
     '<div class="card-art">' + icon(spec.icon) + '</div>' +
-    '<div class="card-text">' + (instance.up ? spec.upgraded : spec.text) + '</div>';
+    '<div class="card-text">' + (instance.up ? spec.upgraded : spec.text) +
+    (spec.exert ? ' <strong class="card-keyword" title="After leaving your hand, this card and its slot wait until your next turn.">Exert</strong>' : '') +
+    (spec.reusable ? ' <strong class="card-keyword" title="After use, this card stays in hand until the end of your turn.">Reusable</strong>' : '') +
+    '</div>';
 }
 
 function cardClasses(instance) {
@@ -91,7 +94,13 @@ function cardOption(instance, action, value, active = false, locked = false) {
 }
 
 function combatCard(hand, index) {
-  if (!hand) return '<div class="empty-card" aria-label="Empty card slot"></div>';
+  if (!hand) {
+    if (game.battle.waiting.has(index)) {
+      return '<div class="empty-card waiting-card" data-waiting="' + index + '" tabindex="-1">' +
+        icon('reroll') + '<span>Refills next turn</span></div>';
+    }
+    return '<div class="empty-card" aria-label="Empty card slot"></div>';
+  }
   const ready = game.ready(hand);
   const countdown = countdownTarget(hand);
   const pending = game.battle.pending;
@@ -105,7 +114,7 @@ function combatCard(hand, index) {
       '" data-drop="card" data-index="' + index + '" data-socket="' + i + '">' +
       '<button type="button" class="slot-button" data-action="slot" data-value="' + index + ',' + i +
       '" title="' + slotLabel(rule) + '" aria-label="' + slotLabel(rule) +
-      (countdown ? ', ' + label + ' remaining' : '') + '">' +
+      (countdown ? ', ' + label + ' remaining' : '') + '"' + disabled(!game.canUse(hand)) + '>' +
       (countdown ? '<span>' + label + '</span>' : label) + '</button>' +
       (dice.length ? '<span class="socket-dice" data-count="' + dice.length + '">' +
         dice.map(die => dieFace(die, true)).join('') + '</span>' : '') + '</div>';
@@ -115,7 +124,9 @@ function combatCard(hand, index) {
     '" data-value="' + index + '"' + disabled(pending ? !discardable : !ready) +
     (pending ? ' aria-pressed="' + !!picked + '"' : '') + ' aria-label="' +
     (pending ? 'Discard ' : ready ? 'Cast ' : '') + cards[hand.key].name + '">' +
-    cardContents(hand) + (ready && !pending ? '<span class="cast-indicator">Cast</span>' : '') + '</button><div class="combat-slots">' + sockets +
+    cardContents(hand) +
+    (hand.key === 'lightning-rod' ? '<span class="card-charge">Charge ' + (game.battle.rodCharge.get(hand.id) ?? 0) + '</span>' : '') +
+    (ready && !pending ? '<span class="cast-indicator">Cast</span>' : '') + '</button><div class="combat-slots">' + sockets +
     '</div></article>';
 }
 
@@ -155,19 +166,27 @@ function enemyUnit(enemy, animate) {
     (enemy.block ? stat('Block',enemy.block,'shield','ward') : '') +
     (enemy.strength ? stat('Strength',enemy.strength,'fist','buff') : '') +
     (enemy.weak ? stat('Weak',enemy.weak,'wind','hex') : '') +
-    (enemy.vulnerable ? stat('Vulnerable',enemy.vulnerable,'sap','hex') : '') + '</span></button>';
+    (enemy.vulnerable ? stat('Vulnerable',enemy.vulnerable,'sap','hex') : '') +
+    (enemy.poison ? stat('Poison',enemy.poison,'sap','poison') : '') + '</span></button>';
 }
 
 function playerUnit(animate) {
   const battle = game.battle;
+  const character = characters[game.character];
+  const portrait = game.character === 'knight'
+    ? '<img alt="" src="./assets/knight.webp" draggable="false">'
+    : '<span class="warrior-portrait">' + icon(character.icon) + '</span>';
   return '<div class="unit player' + (animate && battle.lost ? ' hit' : '') +
-    '"><span class="intent"></span><span class="sprite"><img alt="Ember Knight" src="./assets/knight.webp" draggable="false"></span>' +
-    '<span class="unit-name">Ember Knight</span>' + healthBar(game.hp,game.maxHp,'Player') +
+    '"><span class="intent"></span><span class="sprite">' + portrait + '</span>' +
+    '<span class="unit-name">' + character.name + '</span>' + healthBar(game.hp,game.maxHp,'Player') +
     '<span class="unit-stats">' + (battle.block ? stat('Block',battle.block,'shield','ward') : '') +
     (battle.strength + battle.tempStrength ? stat('Strength',battle.strength + battle.tempStrength,'fist','buff') : '') +
     (battle.dexterity ? stat('Dexterity',battle.dexterity,'wind','buff') : '') +
     (battle.weak ? stat('Weak',battle.weak,'wind','hex') : '') +
     (battle.thorns ? stat('Thorns',battle.thorns,'blade','buff') : '') +
+    (battle.fury ? stat('Fury',battle.fury,'fist','buff') : '') +
+    (battle.reduce ? stat('Reduce',battle.reduce,'shield','ward') : '') +
+    (battle.survive ? stat('Last Stand',1,'heart','buff') : '') +
     (battle.powers.angry ? stat('So Angry',battle.powers.angry,'flame','buff') : '') +
     (battle.powers.shields ? stat('Shields Up','', 'shield','buff') : '') +
     (battle.powers.calculus ? stat('Calculus',battle.powers.calculus,'die','buff') : '') + '</span></div>';
@@ -204,6 +223,14 @@ function screen(title, body, footer = '', className = '', description = '', glyp
     (footer ? '<div class="scene-footer">' + footer + '</div>' : '') + '</div></section>';
 }
 
+function characterPicker() {
+  return '<div class="character-picker" role="group" aria-label="Character">' +
+    Object.entries(characters).map(([key, character]) =>
+      '<button type="button" class="button" data-action="character" data-value="' + key +
+      '" aria-pressed="' + (game.character === key) + '">' + icon(character.icon) + character.name + '</button>'
+    ).join('') + '</div>';
+}
+
 function cardGrid(items, style = '') {
   return '<div class="card-grid ' + style + '">' + items.join('') + '</div>';
 }
@@ -226,7 +253,7 @@ function roomView(animate) {
       return '<section class="draft scene"><div class="draft-aside"><img class="idol" src="./assets/idol.webp" alt="">' +
         '<h1 tabindex="-1">Neow</h1><p>Choose 3 cards</p><div class="draft-progress">' +
         [0,1,2].map(i => '<i class="' + (i < game.selected.size ? 'lit' : '') + '"></i>').join('') +
-        '<span>' + game.selected.size + ' / 3</span></div></div><div class="draft-main">' +
+        '<span>' + game.selected.size + ' / 3</span></div></div><div class="draft-main">' + characterPicker() +
         cardGrid(game.draft.map(key => cardOption({key},'draft',key,game.selected.has(key),
           game.selected.size === 3 && !game.selected.has(key))), 'draft-grid') +
         '<div class="scene-footer">' + button('Enter the forge','confirm-draft','','button primary',game.selected.size !== 3,'door') + '</div></div></section>';
@@ -307,6 +334,10 @@ function selectDie(id) {
 
 function handleAction(action, value) {
   switch (action) {
+    case 'character':
+      if (game.phase !== 'draft' || game.character === value || !Object.hasOwn(characters,value)) return false;
+      game = newGame(value);
+      return true;
     case 'draft': return game.selectDraft(value);
     case 'confirm-draft': return game.confirmDraft();
     case 'target': return game.targetEnemy(Number(value));
@@ -323,7 +354,7 @@ function handleAction(action, value) {
     case 'cancel-choice': return game.cancelChoice();
     case 'treasure': return game.takeTreasure();
     case 'camp': return game.camp(value === 'rest');
-    case 'restart': game = newGame(); return true;
+    case 'restart': game = newGame(game.character); return true;
     default: return false;
   }
 }
@@ -386,7 +417,10 @@ document.addEventListener('click', event => {
     const animate = action === 'play' || action === 'end-turn';
     const safeAction = CSS.escape(action);
     const safeValue = CSS.escape(value ?? '');
-    render({animate,focus:'[data-action="' + safeAction + '"][data-value="' + safeValue + '"]'});
+    const focus = action === 'play' && game.battle?.waiting.has(Number(value))
+      ? '[data-waiting="' + safeValue + '"]'
+      : '[data-action="' + safeAction + '"][data-value="' + safeValue + '"]';
+    render({animate,focus});
     if (animate && game.battle?.line) say(game.battle.line);
   }
 });
