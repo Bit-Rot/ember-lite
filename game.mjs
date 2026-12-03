@@ -93,9 +93,7 @@ export class Game {
     this.rareOffset = -5;
     this.deck = starters.map(key => this.makeCard(key));
     this.relics = [];
-    this.draft = [...this.sample(pool.common, 7), ...this.sample(pool.uncommon, 3)];
-    this.selected = new Set();
-    this.phase = 'draft';
+    this.advance();
   }
 
   makeCard(key, up = false) { return {id: ++this.id, key, up}; }
@@ -119,21 +117,6 @@ export class Game {
       options.push(this.sample(remaining, 1)[0]);
     }
     return options;
-  }
-
-  selectDraft(key) {
-    if (this.phase !== 'draft' || !this.draft.includes(key)) return false;
-    if (this.selected.delete(key)) return true;
-    if (this.selected.size >= 3) return false;
-    this.selected.add(key);
-    return true;
-  }
-
-  confirmDraft() {
-    if (this.phase !== 'draft' || this.selected.size !== 3) return false;
-    this.deck.push(...[...this.selected].map(key => this.makeCard(key)));
-    this.advance();
-    return true;
   }
 
   get act() { return actAt(this.map.turn + Number(this.phase === 'map')); }

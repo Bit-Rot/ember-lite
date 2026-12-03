@@ -18,11 +18,6 @@ test('every playable card has a distinct WebP illustration', () => {
   }
 });
 
-function draft(game) {
-  for (const key of game.draft.slice(0, 3)) game.selectDraft(key);
-  assert.equal(game.confirmDraft(),true);
-}
-
 function equip(game, key, up = false, index = 0) {
   const original = game.makeCard(key,up);
   game.deck.push(original);
@@ -36,19 +31,12 @@ function dice(game, ...values) {
   return values.map(value => game.addDie(value));
 }
 
-function battleAfterDraft(game) {
-  draft(game);
-  game.startBattle('sludge');
-}
-
-test('draft has ten distinct cards and deals six slots only after three selections', () => {
+test('runs open on the map with the starter deck and deal six slots in the first fight', () => {
   const game = run();
-  assert.equal(new Set(game.draft).size,10);
-  assert.equal(game.draft.filter(key => cards[key].rarity === 'common').length,7);
-  assert.equal(game.draft.filter(key => cards[key].rarity === 'uncommon').length,3);
-  assert.equal(game.confirmDraft(),false);
-  battleAfterDraft(game);
-  assert.equal(game.deck.length,12);
+  assert.equal(game.phase,'map');
+  assert.equal(game.map.turn,0);
+  assert.deepEqual(game.deck.map(card => card.key),[...Array(4).fill('strike'),...Array(4).fill('defend'),'bash']);
+  game.startBattle('sludge');
   assert.equal(game.battle.hand.filter(Boolean).length,6);
   assert.equal(game.battle.dice.length,3);
   assert.equal(game.battle.rerolls,1);
@@ -60,7 +48,7 @@ test('face validation, removable matching dice, and replacement without end-turn
     assert.equal(accepts(rule,no),false);
   }
   const game = run();
-  battleAfterDraft(game);
+  game.startBattle('sludge');
   const angry = equip(game,'angry',true);
   const [first, second, mismatch] = dice(game,2,2,3);
   assert.equal(game.placeDie(first.id,0,0),true);
@@ -84,7 +72,7 @@ test('face validation, removable matching dice, and replacement without end-turn
 test('countdown banks across turns, allows detaching and accounts for Chemical X', () => {
   const game = run();
   game.addRelic('chemical');
-  battleAfterDraft(game);
+  game.startBattle('sludge');
   const boulder = equip(game,'boulder');
   const [die] = dice(game,4);
   game.placeDie(die.id,0,0);
@@ -106,7 +94,7 @@ test('countdown banks across turns, allows detaching and accounts for Chemical X
 
 test('split preserves positive pip totals and reroll of a slotted die spends its use', () => {
   const game = run();
-  battleAfterDraft(game);
+  game.startBattle('sludge');
   equip(game,'splitter',true);
   equip(game,'defend',false,1);
   const [one, five] = dice(game,1,5);
@@ -125,7 +113,7 @@ test('split preserves positive pip totals and reroll of a slotted die spends its
 
 test('Reset holds turn resolution until the selected card discards and returns its dice', () => {
   const game = run();
-  battleAfterDraft(game);
+  game.startBattle('sludge');
   equip(game,'reset');
   const victim = equip(game,'defend',false,1);
   const [cost, returned] = dice(game,2,3);
@@ -192,8 +180,9 @@ function cast(game, index, ...faces) {
   assert.equal(game.play(index),true);
 }
 
-test('Warrior starters, draft, rewards, shops, events and transforms use their own pool', () => {
+test('Warrior starters, rewards, shops, events and transforms use their own pool', () => {
   const game = new Game(seededRandom('warrior-pool'),'warrior');
+  assert.equal(game.phase,'map');
   assert.deepEqual(game.deck.map(card => card.key),[...Array(5).fill('strike'),...Array(5).fill('defend')]);
   assert.deepEqual(Object.values(game.pool).map(tier => tier.length),[13,16,7]);
   assert.equal(new Set(warriorKeys).size,36);
@@ -203,16 +192,10 @@ test('Warrior starters, draft, rewards, shops, events and transforms use their o
   const knightOffers = Object.values(characters.knight.pool).flat();
   assert.ok(knightOffers.every(key => !warriorKeys.includes(key)));
   const inPool = keys => assert.ok(keys.every(key => warriorKeys.includes(key)));
-  inPool(game.draft);
-  assert.deepEqual(game.draft.map(key => cards[key].rarity),[
-    ...Array(7).fill('common'),...Array(3).fill('uncommon'),
-  ]);
   for (const source of ['normal','elite','event']) {
     inPool(game.reward(source));
     for (const forced of ['common','uncommon','rare']) inPool(game.reward(source,forced));
   }
-  draft(game);
-  assert.equal(game.deck.length,13);
   game.stockShop();
   inPool(game.shop.options.filter(item => item.kind === 'card').map(item => item.key));
   game.phase = 'event';

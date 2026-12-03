@@ -1,10 +1,10 @@
 import {cards, characters} from './content.mjs';
-import {frontier, visibleTile} from './campaign-map.mjs';
 import {encounters, foes} from './encounters.mjs';
 import {relics} from './relics.mjs';
 import {statuses} from './statuses.mjs';
 import {Game, canUpgrade, countdownTarget, enemyIntent, seededRandom, slotRules} from './game.mjs';
 import {icon} from './icons.mjs';
+import {showCampaignMap} from './map-view.mjs';
 
 const seed = new URLSearchParams(location.search).get('seed');
 const newGame = character => new Game(seed ? seededRandom(seed) : Math.random, character);
@@ -12,10 +12,12 @@ let game = newGame();
 let selectedDie = null;
 let drag = null;
 let suppressClick = false;
+let stopMapLayout = null;
 const diePositions = new Map();
 
 const hudStats = document.querySelector('#hud-stats');
 const runMenu = document.querySelector('#run-menu');
+const runCharacter = document.querySelector('#run-character');
 const trail = document.querySelector('#trail');
 const room = document.querySelector('#room');
 const inspect = document.querySelector('#inspect');
@@ -33,6 +35,10 @@ function renderHud() {
     '</span></span>' + button('<span class="hud-label">Deck</span><b>' + game.deck.length + '</b>', 'inspect','deck','hud-button',false,'deck','Deck, ' + game.deck.length + ' cards') +
     button('<span class="hud-label">Relics</span><b>' + game.relics.length + '</b>', 'inspect','relic','hud-button',false,'relic','Relics, ' + game.relics.length) +
     '<span class="gold" aria-label="' + game.gold + ' gold">' + icon('coin') + '<b>' + game.gold + '</b></span>';
+  runCharacter.hidden = game.map.turn !== 0;
+  if (!runCharacter.hidden) {
+    for (const option of runCharacter.children) option.setAttribute('aria-pressed',option.dataset.value === game.character);
+  }
   const deadline = game.bossDeadline;
   trail.innerHTML = '<span class="act-label">Act ' + ['I','II','III'][game.act-1] + '</span>' +
     '<span>Map turn <b>' + game.map.turn + '</b></span>' +
@@ -101,12 +107,11 @@ function cardClasses(instance) {
   return 'card ' + spec.rarity + ' ' + spec.type + (instance.up ? ' upgraded' : '');
 }
 
-function cardOption(instance, action, value, active = false, locked = false, price = '') {
+function cardOption(instance, action, value, locked = false, price = '') {
   return '<button type="button" class="' + cardClasses(instance) + ' card-option' +
-    (active ? ' picked' : '') + '" data-action="' + action + '" data-value="' + value + '"' +
-    disabled(locked) + (action === 'draft' ? ' aria-pressed="' + active + '"' : '') + '>' + cardContents(instance) +
+    '" data-action="' + action + '" data-value="' + value + '"' + disabled(locked) + '>' + cardContents(instance) +
     '<span class="preview-slots">' + slotRules(instance).map(rule => '<span title="' + slotLabel(rule) + '">' +
-      slotDisplay(rule) + '</span>').join('') + (active ? icon('check','picked-mark') : '') + '</span>' +
+      slotDisplay(rule) + '</span>').join('') + '</span>' +
     (price ? '<span class="card-price">' + price + '</span>' : '') + '</button>';
 }
 
@@ -273,14 +278,6 @@ function screen(title, body, footer = '', className = '', description = '', glyp
     (footer ? '<div class="scene-footer">' + footer + '</div>' : '') + '</div></section>';
 }
 
-function characterPicker() {
-  return '<div class="character-picker" role="group" aria-label="Character">' +
-    Object.entries(characters).map(([key, character]) =>
-      '<button type="button" class="button" data-action="character" data-value="' + key +
-      '" aria-pressed="' + (game.character === key) + '">' + icon(character.icon) + character.name + '</button>'
-    ).join('') + '</div>';
-}
-
 function cardGrid(items, style = '') {
   return '<div class="card-grid ' + style + '">' + items.join('') + '</div>';
 }
@@ -297,37 +294,6 @@ function rewardCards(keys, action, up = false) {
   return cardGrid(keys.map(key => cardOption({key,up},action,key)));
 }
 
-const terrain = {
-  normal:['Fight','blade'], event:['Event','question'], elite:['Elite','fist'],
-  camp:['Campfire','flame'], shop:['Shop','coin'], mountain:['Mountain','mountain'],
-  treasure:['Treasure','relic'], unknown:['Unexplored',''], cleared:['Explored','check'],
-};
-
-function mapView() {
-  const reachable = frontier(game.map);
-  const tiles = [...game.map.tiles].sort((a,b) => a.r+a.q/2-b.r-b.q/2 || a.q-b.q);
-  const cells = tiles.map(tile => {
-    const kind = visibleTile(tile,reachable);
-    const [name,glyph] = terrain[kind];
-    const last = tile.id === game.map.last;
-    const label = (last ? 'Current position' : name) + ', hex ' + tile.q + ', ' + tile.r;
-    const style = 'style="--hex-x:' + (50+tile.q*7.28) + '%;--hex-y:' +
-      (50+(tile.r+tile.q/2)*7.6) + '%"';
-    const classes = 'hex ' + kind + (last ? ' here' : '');
-    const face = '<span>' + (glyph ? icon(glyph) : '') + '</span>';
-    return reachable.has(tile.id) && !game.bossReady ?
-      '<button class="' + classes + '" ' + style + ' data-action="explore" data-value="' + tile.id +
-      '" aria-label="' + label + '" title="' + name + '">' + face + '</button>' :
-      '<span class="' + classes + '" ' + style + ' role="img" aria-label="' + label + '" title="' + name + '">' + face + '</span>';
-  }).join('');
-  const legend = ['normal','event','elite','camp','shop','mountain','treasure'].map(kind =>
-    '<span class="' + kind + '">' + icon(terrain[kind][1]) + terrain[kind][0] + '</span>').join('');
-  const action = game.bossReady ? button('Face the boss','boss','','button primary',false,'crown') : '';
-  return screen('Campaign map','<div class="hex-board" aria-label="Campaign hex board">' + cells +
-    '</div><div class="map-legend">' + legend + '</div>',action,'campaign-scene',
-    game.bossReady ? 'The boss is due. Unclaimed treasure will disappear.' : 'Choose a hex bordering explored territory.');
-}
-
 function relicTile(key) {
   const relic = relics[key];
   return '<div class="relic-tile">' + icon(relic.icon) + '<strong>' + relic.name +
@@ -341,7 +307,7 @@ function shopView() {
     const price = item.sold ? 'Sold' : item.price + ' gold' + (item.sale ? ' · Half price' : '');
     if (item.kind === 'card') {
       cardOffers.push('<div class="priced-card' + (item.sale ? ' sale' : '') + '">' +
-        cardOption({key:item.key},'shop',item.key,false,!game.canShop(item.key),price) + '</div>');
+        cardOption({key:item.key},'shop',item.key,!game.canShop(item.key),price) + '</div>');
     } else {
       const relic = relics[item.key];
       relicOffers.push(offer(relic.name,price + ' · ' + relic.text,relic.icon,'shop',item.key,!game.canShop(item.key),item.sold));
@@ -355,15 +321,6 @@ function shopView() {
 
 function roomView(animate) {
   switch (game.phase) {
-    case 'draft':
-      return '<section class="draft scene"><div class="draft-aside"><img class="idol" src="./assets/idol.webp" alt="">' +
-        '<h1 tabindex="-1">Neow</h1><p>Choose 3 cards</p><div class="draft-progress">' +
-        [0,1,2].map(i => '<i class="' + (i < game.selected.size ? 'lit' : '') + '"></i>').join('') +
-        '<span>' + game.selected.size + ' / 3</span></div></div><div class="draft-main">' + characterPicker() +
-        cardGrid(game.draft.map(key => cardOption({key},'draft',key,game.selected.has(key),
-          game.selected.size === 3 && !game.selected.has(key))), 'draft-grid') +
-        '<div class="scene-footer">' + button('Enter the forge','confirm-draft','','button primary',game.selected.size !== 3,'door') + '</div></div></section>';
-    case 'map': return mapView();
     case 'battle': return combatView(animate);
     case 'reward': {
       const boss = game.battle.kind === 'boss';
@@ -412,7 +369,13 @@ function render({animate = false, focus = null} = {}) {
   }
   renderHud();
   room.dataset.phase = game.phase;
-  room.innerHTML = roomView(animate);
+  stopMapLayout?.();
+  if (game.phase === 'map') {
+    stopMapLayout = showCampaignMap(room,game);
+  } else {
+    stopMapLayout = null;
+    room.innerHTML = roomView(animate);
+  }
   if (previous && previous !== game.phase) {
     window.scrollTo(0,0);
     room.querySelector(game.phase === 'battle' ? '.turn-label' : 'h1')?.focus({preventScroll:true});
@@ -451,11 +414,10 @@ function selectDie(id) {
 function handleAction(action, value) {
   switch (action) {
     case 'character':
-      if (game.phase !== 'draft' || game.character === value || !Object.hasOwn(characters,value)) return false;
+      if (game.phase !== 'map' || game.map.turn !== 0 || game.character === value || !Object.hasOwn(characters,value)) return false;
       game = newGame(value);
+      runMenu.open = false;
       return true;
-    case 'draft': return game.selectDraft(value);
-    case 'confirm-draft': return game.confirmDraft();
     case 'explore': return game.explore(value);
     case 'boss': return game.startBoss();
     case 'target': return game.targetEnemy(Number(value));
@@ -551,7 +513,7 @@ document.addEventListener('click', event => {
     const animate = action === 'play' || action === 'end-turn';
     const safeAction = CSS.escape(action);
     const safeValue = CSS.escape(value ?? '');
-    const focus = action === 'play' && game.battle?.waiting.has(Number(value))
+    const focus = action === 'character' ? 'h1' : action === 'play' && game.battle?.waiting.has(Number(value))
       ? '[data-waiting="' + safeValue + '"]'
       : '[data-action="' + safeAction + '"][data-value="' + safeValue + '"]';
     render({animate,focus});
@@ -658,4 +620,6 @@ document.addEventListener('keydown', event => {
 });
 
 document.querySelector('.brand-mark').innerHTML = icon('flame');
+runCharacter.innerHTML = Object.entries(characters).map(([key,character]) =>
+  button(character.name,'character',key,'button',false,character.icon)).join('');
 render();

@@ -117,12 +117,6 @@ export function playthrough(seed,character = 'knight',{aggressive = false} = {})
   if (character !== 'knight') click('character',character);
   const fought = [];
   let lastBattle;
-  for (const key of [...game.draft].sort((a,b) => (priorities[b] ?? 3) - (priorities[a] ?? 3)).slice(0,3)) {
-    game.selectDraft(key);
-    click('draft',key);
-  }
-  game.confirmDraft();
-  click('confirm-draft');
   for (let step = 0; step < 7000; step++) {
     if (game.phase === 'victory' || game.phase === 'defeat') return {game,actions,fought};
     if (game.phase === 'battle') {

@@ -1,0 +1,109 @@
+/* Map presentation from Reedmark Five. See README for the source revision. */
+#game:has(#room[data-phase='map']) { height: max(100dvh, 340px); }
+#game:has(#room[data-phase='map']) .hud { min-height: 65px; }
+#game:has(#room[data-phase='map']) .trail { min-height: 37px; }
+#room[data-phase='map'] { min-height: 0; }
+.campaign-overlay {
+  display: grid; place-items: center; width: 100%; min-height: 0; padding: 0 16px 16px;
+  background: #0815179e; backdrop-filter: blur(3px);
+  font: 500 15px/1.25 system-ui, sans-serif; color: #f4e8ce;
+}
+.campaign-controls .subtle {
+  background: #132026; color: #e3caa0; border: 1px solid #c09e695e; border-radius: 6px; font-size: 11.25px;
+}
+.campaign-controls .subtle:hover:enabled { border-color: #f8d382; color: #fff3c9; }
+.campaign-controls .subtle:disabled { opacity: .55; }
+.campaign-controls .control {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 39px; padding: 6px 16px; border: 1px solid #e2bf8361; border-radius: 6px;
+  font-size: 12.15px; font-weight: 800; letter-spacing: .02em; white-space: nowrap;
+}
+.campaign-controls .control--primary { color: #211c14; background: linear-gradient(#eed496, #c9a165); box-shadow: inset 0 1px #fff0b990; }
+.campaign-controls .control--primary:hover { background: #f7d98d; }
+.campaign-panel {
+  width: min(1020px, 100%); height: min(100%, 740px); min-height: 0; display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto; border: 1px solid #8d7654;
+  border-radius: 4px; background: linear-gradient(135deg, #242a22, #141d1b 68%);
+  box-shadow: 0 20px 75px #061014bc, inset 0 0 0 2px #0d1715;
+  overflow: hidden;
+}
+.campaign-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 16px; }
+.campaign-heading h1 { font: 700 clamp(21.75px, 4vw, 31.5px)/1.08 var(--serif); margin: 0 0 3px; color: #f2dab1; letter-spacing: normal; }
+.campaign-timer { color: #dbc18e; font-size: 12.3px; }
+.campaign-path-hint { margin: 3px 0 0; color: #dfd6bd; font-size: 11.1px; }
+.campaign-controls { display: flex; gap: 5px; flex-wrap: wrap; justify-content: end; align-items: center; }
+.campaign-controls .subtle { min-height: 34px; padding: 4px 8px; }
+.campaign-viewport {
+  overflow: auto; min-width: 0; min-height: 0; overscroll-behavior: contain; touch-action: pan-x pan-y;
+  overflow-anchor: none;
+  background: #d9be8c; border-block: 1px solid #997041; scrollbar-color: #8c6135 #ddc69b;
+}
+.campaign-board {
+  position: relative; user-select: none; min-width: 100%; min-height: 100%; width: max-content;
+  background:
+    radial-gradient(ellipse at center, #efdfc160 35%, #af86502b),
+    url('./assets/map/parchment.webp') center / cover no-repeat;
+}
+.campaign-hex {
+  --hex-rim: .75px;
+  --hex-outline: #6c4b2e8c;
+  --hex-shape: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  position: absolute; width: calc(var(--hex-size) * .8660254); height: var(--hex-size); transform: translate(-50%, -50%);
+  clip-path: var(--hex-shape); display: grid; place-items: center; border: 0; padding: 0;
+  background: var(--hex-fill, transparent); color: #4b321e;
+  font: 700 calc(var(--hex-size) * .34)/1 var(--serif);
+}
+.campaign-hex::before {
+  --inner-top: calc(var(--hex-rim) * 1.15);
+  --inner-shoulder: calc(var(--inner-top) * .5);
+  content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--hex-outline);
+  clip-path: polygon(evenodd,
+    50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%, 50% 0,
+    50% var(--inner-top),
+    calc(100% - var(--hex-rim)) calc(25% + var(--inner-shoulder)),
+    calc(100% - var(--hex-rim)) calc(75% - var(--inner-shoulder)),
+    50% calc(100% - var(--inner-top)),
+    var(--hex-rim) calc(75% - var(--inner-shoulder)),
+    var(--hex-rim) calc(25% + var(--inner-shoulder)),
+    50% var(--inner-top));
+}
+.campaign-hex[data-kind='unknown'] { --hex-fill: #6243260f; }
+.campaign-hex[data-kind='cleared'] { --hex-fill: #79563742; }
+.campaign-hex[data-kind='mountain'] {
+  --hex-fill: repeating-linear-gradient(135deg, #74513326 0 1px, transparent 1px 5px), #80604436;
+  --hex-outline: #765237;
+}
+.hex-marker { display: grid; place-items: center; width: 100%; height: 100%; pointer-events: none; }
+.map-landmark { display: block; object-fit: contain; pointer-events: none; }
+.hex-marker .map-landmark { width: 57%; height: 50%; }
+.hex-marker .map-question { display: grid; place-items: center; font-size: calc(var(--hex-size) * .45); }
+.campaign-hex[data-start] { --hex-fill: #9a795044; --hex-outline: #765237; }
+.campaign-hex[data-start] .hex-marker { align-content: center; gap: 1px; }
+.hex-start-name { font: 700 calc(var(--hex-size) * .19)/1.05 var(--serif); }
+.hex-start-state { color: #553d29; font: 650 calc(var(--hex-size) * .17)/1.08 system-ui, sans-serif; }
+.campaign-hex[data-current]::after {
+  content: ''; position: absolute; top: 13%; left: 50%; translate: -50%;
+  width: 9%; aspect-ratio: 1; background: #5e4529; rotate: 45deg; pointer-events: none;
+}
+.campaign-hex[data-reachable] {
+  --hex-rim: 2px; --hex-outline: #a0662a; --hex-fill: #fff1c5a8; cursor: pointer;
+}
+.campaign-hex[data-reachable]:is(:hover, :focus-visible) { --hex-outline: #6b421b; --hex-fill: #fff4d6cb; }
+.campaign-hex[data-reachable]:focus-visible { --hex-rim: 3px; }
+.campaign-legend {
+  display: flex; gap: 4px 16px; flex-wrap: wrap; padding: 7px 14px;
+  font-size: 11.1px; color: #decdb1;
+}
+.campaign-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.campaign-legend .map-landmark { width: 18px; height: 18px; }
+.campaign-legend img.map-landmark { filter: brightness(0) invert(.83) sepia(.35); }
+.campaign-legend .map-question { font: 700 15.75px/18px var(--serif); text-align: center; }
+@media (max-width:600px) {
+  #game:has(#room[data-phase='map']) .hud { min-height: 51px; }
+  #game:has(#room[data-phase='map']) .trail { min-height: 32px; }
+  .campaign-overlay { padding:0 8px 9px; }
+  .campaign-heading { padding:9px; }
+  .campaign-controls { gap:3px; }
+  .campaign-controls .subtle { font-size:10.35px; min-height:37px; padding:4px 6px; }
+  .campaign-legend { gap:4px 10px; }
+}

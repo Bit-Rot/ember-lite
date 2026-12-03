@@ -12,8 +12,8 @@ Reloading starts a new run. Runs stay in memory.
 
 ## Campaign
 
-- The starting deck has four Strikes, four Defends, and one Bash. The Ember Knight begins at 48 HP and Spider Queen has 68 HP.
-- Select the Warrior at Neow to start with five Strikes and five Defends and draft from a separate card pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
+- Runs start directly on the campaign map. The Ember Knight starts with four Strikes, four Defends, and one Bash.
+- Before exploring the first hex, use the game menu to select the Warrior. The Warrior starts with five Strikes and five Defends and gains cards from a separate pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
 - Strike deals damage and Defend grants Block equal to the die spent. Each upgrade adds 2 to that effect.
 - Both characters start at 48 HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 54 fights, 38 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
@@ -45,6 +45,7 @@ existing directory.
 ## References
 
 - [Reedmark Five campaign map](https://github.com/Bit-Rot/reedmark-five/blob/d4bd48b3e378d682bbe0572449e209067c7ee78d/src/campaign-map.ts)
+- [Reedmark Five map visuals](https://github.com/Bit-Rot/reedmark-five/blob/d4bd48b3e378d682bbe0572449e209067c7ee78d/src/campaign.css)
 - [Spire Codex merchant pricing](https://spire-codex.com/merchant)
 - [Versioned relic data](https://github.com/ptrlrd/spire-codex/blob/c31d99db33204a97fd4ca2ff9ebf222160adb3cb/data/eng/relics.json)
 - [Mega Crit’s Blitz announcement](https://steamcommunity.com/games/2868840/announcements/detail/708914333639245838)

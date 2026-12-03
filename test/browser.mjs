@@ -37,8 +37,10 @@ async function open(seed,width,height) {
     if (response.status() >= 400 && response.url().startsWith(base)) errors.push(response.status() + ' ' + response.url());
   });
   await page.goto(base + '?seed=' + encodeURIComponent(seed));
-  await page.locator('.draft-grid .card').first().waitFor();
-  assert.equal(await page.locator('.draft-grid .card').count(),10);
+  await page.locator('.campaign-board').waitFor();
+  assert.equal(await phase(page),'map');
+  assert.equal(await page.getByRole('heading',{name:'Campaign map'}).count(),1);
+  assert.equal(await page.getByRole('button',{name:'Deck, 9 cards'}).count(),1);
   return page;
 }
 
@@ -47,31 +49,23 @@ const die = (page,id) => page.locator('[data-die="' + id + '"]');
 const phase = page => page.locator('#room').getAttribute('data-phase');
 const activate = (page,locator) => page.viewportSize().width < 600 ? locator.tap() : locator.click();
 
-async function draft(page,keys) {
-  assert.equal(await action(page,'confirm-draft').isEnabled(),false);
-  for (const key of keys) await activate(page,action(page,'draft',key));
-  await activate(page,action(page,'confirm-draft'));
-  assert.equal(await phase(page),'map');
-}
-
-function gameAfterDraft(seed,selected) {
-  const game = new Game(seededRandom(seed));
-  const keys = selected?.(game.draft) ?? game.draft.slice(0,3);
-  for (const key of keys) game.selectDraft(key);
-  game.confirmDraft();
-  return {game,keys};
+async function buyCard(page,opening,shop,key) {
+  await activate(page,action(page,'explore',opening));
+  await activate(page,action(page,'event','leave'));
+  await activate(page,action(page,'explore',shop));
+  await activate(page,action(page,'shop',key));
+  await activate(page,action(page,'leave-shop'));
 }
 
 function fightFixture(status) {
   for (let i = 0; i < 200; i++) {
     const seed = 'browser-fight-' + i;
-    const {game,keys} = gameAfterDraft(seed,offers => offers.includes('boulder') ? ['boulder',...offers.slice(0,2)] : offers.slice(0,3));
+    const game = new Game(seededRandom(seed));
     const reach = frontier(game.map);
     const tile = game.map.tiles.find(tile => reach.has(tile.id) && tile.kind === 'normal');
     game.explore(tile.id);
-    if (status === 'blind' && !game.battle.hand.some(card => card.key === 'boulder')) continue;
     for (let wait = 0; wait < 4 && game.phase === 'battle'; wait++) {
-      if (game.battle.enemies.some(enemy => enemyIntent(enemy).status?.id === status)) return {seed,game,keys,tile,wait};
+      if (game.battle.enemies.some(enemy => enemyIntent(enemy).status?.id === status)) return {seed,game,tile,wait};
       game.endTurn();
     }
   }
@@ -81,7 +75,7 @@ function fightFixture(status) {
 function shopFixture() {
   for (let i = 0; i < 200; i++) {
     const seed = 'browser-shop-' + i;
-    const {game,keys} = gameAfterDraft(seed);
+    const game = new Game(seededRandom(seed));
     const reachable = frontier(game.map);
     const opening = game.map.tiles.find(tile => reachable.has(tile.id) && tile.kind === 'event');
     game.explore(opening.id);
@@ -92,7 +86,7 @@ function shopFixture() {
     const shop = game.map.tiles.find(tile => reach.has(tile.id) && tile.kind === 'shop');
     if (!shop) continue;
     game.explore(shop.id);
-    return {seed,game,keys,opening,option:option[2],shop};
+    return {seed,game,opening,option:option[2],shop};
   }
   throw new Error('No nearby shop fixture');
 }
@@ -100,7 +94,7 @@ function shopFixture() {
 async function noHorizontalOverflow(page) {
   const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(element => {
     const rect = element.getBoundingClientRect();
-    return rect.width && rect.right > innerWidth + 1;
+    return rect.width && rect.right > innerWidth + 1 && !element.closest('.campaign-viewport');
   }).slice(0,12).map(element => [element.tagName,element.className,element.getBoundingClientRect().right]));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),page.viewportSize().width,JSON.stringify(overflow));
 }
@@ -118,12 +112,25 @@ async function drag(page,from,to,during = async () => {}) {
 
 try {
   for (const [width,height] of [[1280,720],[390,844],[320,568]]) {
-    const {seed,game,keys,opening,option,shop} = shopFixture();
+    const {seed,game,opening,option,shop} = shopFixture();
     const page = await open(seed,width,height);
-    await draft(page,keys);
-    assert.equal(await page.locator('.hex').count(),127);
-    assert.equal(await page.locator('.hex.mountain').count(),6);
-    assert.equal(await page.locator('button.hex').count(),6);
+    assert.equal(await page.locator('.campaign-hex').count(),127);
+    assert.equal(await page.locator('.campaign-hex[data-kind="mountain"]').count(),6);
+    assert.equal(await page.locator('button.campaign-hex').count(),6);
+    assert.match(await page.locator('.campaign-hex[data-current]').innerText(),/Start\s+Cleared/);
+    const board = page.locator('.campaign-board');
+    assert.equal(await board.evaluate(node => node.style.getPropertyValue('--hex-size')),'62px');
+    await activate(page,page.getByRole('button',{name:'Zoom in'}));
+    assert.equal(await board.evaluate(node => node.style.getPropertyValue('--hex-size')),'74px');
+    if (width < 600) {
+      const viewport = page.locator('.campaign-viewport');
+      await viewport.evaluate(node => { node.scrollLeft = 0; node.scrollTop = 0; });
+      await page.getByRole('button',{name:'Center on your position'}).tap();
+      const center = await viewport.boundingBox();
+      const position = await page.locator('.campaign-hex[data-current]').boundingBox();
+      assert.ok(Math.abs(center.x + center.width/2 - position.x - position.width/2) <= 1);
+    }
+    await activate(page,page.getByRole('button',{name:'Zoom out'}));
     assert.equal(await page.locator('.gold').innerText(),'99');
     assert.match(await page.locator('#trail').innerText(),/Boss at turn 16/);
     await noHorizontalOverflow(page);
@@ -150,29 +157,27 @@ try {
       await page.locator('#run-menu summary').tap();
       await noHorizontalOverflow(page);
       await page.getByRole('button',{name:'Reset run'}).tap();
-      assert.equal(await phase(page),'draft');
+      assert.equal(await phase(page),'map');
       assert.equal(await page.locator('.gold').innerText(),'99');
       assert.equal(await page.getByRole('button',{name:'Deck, 9 cards'}).count(),1);
       assert.match(await page.locator('#trail').innerText(),/ACT I\s+Map turn 0\s+Boss at turn 16/);
-      assert.equal(await action(page,'confirm-draft').isEnabled(),false);
-      await draft(page,keys);
-      assert.equal(await page.locator('button.hex').count(),6);
+      assert.equal(await page.locator('button.campaign-hex').count(),6);
+      assert.equal(await page.locator('.campaign-hex[data-current]').getAttribute('data-tile'),'0,0');
     }
     await page.close();
   }
 
   for (const [width,height] of [[1280,720],[390,844]]) {
-    const {seed,game,keys,tile,wait} = fightFixture('blind');
-    const page = await open(seed,width,height);
-    await draft(page,keys);
-    await activate(page,action(page,'explore',tile.id));
-    for (let turn = 0; turn < wait; turn++) await activate(page,action(page,'end-turn'));
+    const page = await open('browser-boulder-17',width,height);
+    await buyCard(page,'1,0','2,0','boulder');
+    await activate(page,action(page,'explore','2,-1'));
+    for (let turn = 0; turn < 2; turn++) await activate(page,action(page,'end-turn'));
     assert.ok(await page.locator('.intent .effect-blind').count());
-    game.endTurn();
     await activate(page,action(page,'end-turn'));
-    const index = game.battle.hand.findIndex(card => card.key === 'boulder');
-    const blind = game.battle.dice.find(entry => entry.statuses.includes('blind'));
-    const hidden = die(page,blind.id);
+    const boulder = page.locator('[data-hand]').filter({has:page.getByText('Pocket Boulder',{exact:true})});
+    const index = await boulder.getAttribute('data-hand');
+    const blindId = await page.getByRole('button',{name:'Blind die',exact:true}).first().getAttribute('data-die');
+    const hidden = die(page,blindId);
     assert.equal(await hidden.getAttribute('aria-label'),'Blind die');
     assert.equal(await hidden.locator('i').count(),0);
     const slot = action(page,'slot',index + ',0');
@@ -192,7 +197,7 @@ try {
     if (width === 1280) {
       await hidden.press('Enter');
       await hidden.press('Enter');
-      assert.equal(await page.locator('.dice-tray [data-die="' + blind.id + '"]').count(),1);
+      assert.equal(await page.locator('.dice-tray [data-die="' + blindId + '"]').count(),1);
       assert.match(await slot.getAttribute('aria-label'),/remaining$/);
       await hidden.press('Enter');
       await slot.press('Enter');
@@ -221,7 +226,7 @@ try {
       await menu.press('Enter');
       await page.keyboard.press('Tab');
       await page.keyboard.press('Enter');
-      assert.equal(await phase(page),'draft');
+      assert.equal(await phase(page),'map');
       assert.equal(await page.locator('[data-die]').count(),0);
       assert.equal(await page.locator('h1').evaluate(heading => heading === document.activeElement),true);
     }
@@ -229,9 +234,8 @@ try {
   }
 
   {
-    const {seed,game,keys,tile,wait} = fightFixture('stunned');
+    const {seed,game,tile,wait} = fightFixture('stunned');
     const phone = await open(seed,390,844);
-    await draft(phone,keys);
     await action(phone,'explore',tile.id).tap();
     for (let turn = 0; turn <= wait; turn++) await action(phone,'end-turn').tap();
     game.endTurn();
@@ -250,20 +254,21 @@ try {
     await phone.close();
   }
 
-  // This seed reaches an early campfire before a fight that opens with two 2s.
+  // Buy Sine Wave and reach a camp before a fight with two 2s on its second turn.
   for (const [up,width,height] of [[false,1280,720],[true,390,844]]) {
-    const page = await open('browser-sine-wave-300',width,height);
+    const page = await open('browser-sine-wave-112',width,height);
     const click = (key,value) => activate(page,action(page,key,value));
+    await activate(page,page.locator('#run-menu summary'));
     await click('character','warrior');
-    await draft(page,['sine-wave','small-shield','broadsword']);
-    await click('explore','0,-1');
-    await click('event','leave');
-    await click('explore','-1,-1');
+    assert.equal(await page.getByRole('button',{name:'Deck, 10 cards'}).count(),1);
+    await buyCard(page,'0,-1','-1,-1','sine-wave');
+    await click('explore','-2,-1');
     await click('camp',up ? 'upgrade' : 'rest');
     if (up) {
       await activate(page,page.getByRole('button',{name:/Sine Wave/}));
     }
     await click('explore','1,0');
+    await click('end-turn');
     const wave = page.locator('[data-hand]').filter({has:page.locator('.card-name').getByText('Sine Wave',{exact:false})});
     const slot = await wave.getAttribute('data-hand');
     assert.equal(await wave.locator('.card-name sup').count(),Number(up));
@@ -274,7 +279,7 @@ try {
     }
     await click('play',slot);
     const pips = await page.locator('.dice-tray .die').evaluateAll(dice => dice.map(die => die.querySelectorAll('i').length));
-    assert.deepEqual(pips,up ? [6,3,3] : [6,3,1]);
+    assert.deepEqual(pips,up ? [5,3,3] : [5,3,1]);
     await page.close();
   }
 
@@ -307,6 +312,8 @@ try {
     assert.equal(await complete.getByRole('heading',{name:'Campaign cleared'}).count(),1);
     await capture(complete,character + '-victory');
     await activate(complete,action(complete,'restart'));
+    assert.equal(await phase(complete),'map');
+    await activate(complete,complete.locator('#run-menu summary'));
     assert.equal(await action(complete,'character',character).getAttribute('aria-pressed'),'true');
     await complete.close();
   }

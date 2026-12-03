@@ -9,12 +9,6 @@ import {ordinaryRelics,relics} from '../relics.mjs';
 const run = (seed = 'campaign',character = 'knight') => new Game(seededRandom(seed),character);
 const accessible = game => game.map.tiles.filter(tile => frontier(game.map).has(tile.id));
 
-function draft(game) {
-  for (const key of game.draft.slice(0,3)) assert.ok(game.selectDraft(key));
-  assert.ok(game.confirmDraft());
-  return game;
-}
-
 function finishFight(game) {
   for (const foe of game.battle.enemies) foe.hp = 0;
   assert.ok(game.clearBattleIfDone());
@@ -54,7 +48,7 @@ test('Reedmark board is reproducible, connected, and reveals only the expected t
 });
 
 test('one board spans three waves and three boss turns, with four easy fights per act', () => {
-  const game = draft(run());
+  const game = run();
   const board = game.map;
   const routeRng = seededRandom('route');
   const bosses = [];
@@ -116,8 +110,8 @@ test('one board spans three waves and three boss turns, with four easy fights pe
 });
 
 test('elite and event fights leave the normal count untouched and all bags are independent', () => {
-  const first = draft(run('independent'));
-  const second = draft(run('independent'));
+  const first = run('independent');
+  const second = run('independent');
   const act = first.encounterStreams[0];
   first.bagDraw(act.elite);
   first.bagDraw(act.hard);
@@ -134,7 +128,7 @@ test('elite and event fights leave the normal count untouched and all bags are i
 });
 
 test('gold, optional cards, relics and exhausted treasure resolve once', () => {
-  const game = draft(run());
+  const game = run();
   assert.equal(game.gold,99);
   game.addRelic('bounty');
   game.startBattle('sludge');
@@ -184,7 +178,7 @@ test('treasure uses Reedmark thresholds and falls back when a rarity is exhauste
 
 test('shops stock character cards at price bounds and commit gold, removal and relic pickup once', () => {
   for (const character of Object.keys(characters)) {
-    const game = draft(run('shop',character));
+    const game = run('shop',character);
     game.phase = 'shop';
     game.stockShop();
     const stock = game.shop.options;
@@ -246,7 +240,7 @@ test('shops stock character cards at price bounds and commit gold, removal and r
 });
 
 test('all encounters are present in independent seeded bags or offered by an event, and all hostile units resolve', () => {
-  const game = draft(run('coverage'));
+  const game = run('coverage');
   const reachable = new Set();
   for (const [index,tiers] of encounterPools.entries()) {
     for (const [tier,keys] of Object.entries(tiers)) {
