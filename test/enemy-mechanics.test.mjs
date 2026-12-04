@@ -62,6 +62,18 @@ test('seeded move selection preserves the source opener and repeat limit', () =>
   assert.ok(moves.every((move,i) => i === 0 || move !== moves[i-1]));
 });
 
+test('enemy health and attack tuning applies to both intent and damage dealt', () => {
+  const game = start('spider-queen');
+  const [queen] = game.battle.enemies;
+  assert.equal(queen.hp,88);
+  assert.equal(queen.maxHp,88);
+  game.endTurn();
+  assert.equal(enemyIntent(queen,game.battle).damage,11);
+  const hp = game.hp;
+  game.endTurn();
+  assert.equal(hp - game.hp,11);
+});
+
 test('Artifact spends a charge per blocked debuff and Frail reduces only card Block', () => {
   const game = start('masonry-golem');
   const {battle} = game;

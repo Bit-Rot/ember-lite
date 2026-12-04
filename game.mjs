@@ -11,6 +11,8 @@ const CARD_PRICES = {common:50, uncommon:75, rare:150};
 const RELIC_PRICES = {common:175, uncommon:225, rare:275};
 const RELIC_ODDS = {elite:[55,85], shop:[55,85]};
 const BOSS_RELICS = ['emberCore','forgeCore'];
+const ENEMY_HEALTH_SCALE = 1.3;
+const ENEMY_ATTACK_SCALE = 1.12;
 const d6 = rng => Math.floor(rng() * 6) + 1;
 const scaled = (base, strength, weak, vulnerable = 0) =>
   Math.floor(Math.max(0, base + strength) * (weak ? 0.75 : 1) * (vulnerable ? 1.5 : 1));
@@ -69,8 +71,10 @@ export function enemyIntent(enemy,battle) {
   const intensity = enemy.powers?.intensity ?? 0;
   const vulnerable = battle?.afflictions.vulnerable ? 1.5 : 1;
   const flank = enemy.powers?.flank && battle && battle.target !== enemy.id ? 1.5 : 1;
+  const baseDamage = Math.round((move.damage ?? 0) * ENEMY_ATTACK_SCALE);
+  const attack = scaled(baseDamage,enemy.strength + bonus,enemy.weak);
   const damage = move.damage === undefined ? undefined :
-    Math.max(0,Math.floor(scaled(move.damage,enemy.strength + bonus,enemy.weak) * vulnerable * flank) - (battle?.reduce ?? 0)) +
+    Math.max(0,Math.floor(attack * vulnerable * flank) - (battle?.reduce ?? 0)) +
       (battle?.afflictions.tainted ?? 0);
   return {
     ...intent,
@@ -194,7 +198,8 @@ export class Game {
 
   makeEnemy(key,id,offset = 0) {
     const spec = foes[key];
-    const hp = spec.hp[0] + Math.floor(this.rng() * (spec.hp[1] - spec.hp[0] + 1));
+    const rolledHp = spec.hp[0] + Math.floor(this.rng() * (spec.hp[1] - spec.hp[0] + 1));
+    const hp = Math.round(rolledHp * ENEMY_HEALTH_SCALE);
     return {id,key,hp,maxHp:hp,next:offset % spec.moves.length,slot:offset,block:0,strength:0,
       weak:0,vulnerable:0,poison:0,powers:{...spec.powers},history:[],hpLost:0,attacked:false};
   }
