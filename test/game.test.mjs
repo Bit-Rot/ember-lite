@@ -272,19 +272,60 @@ test('all kept Warrior cards and upgrades resolve a gameplay effect', () => {
   assert.deepEqual(axe.slots,axe.upgradedSlots);
 });
 
-test('Bump accepts its face limit and returns one die without triggering a reroll', () => {
-  for (const [up,limit,increment] of [[false,5,1],[true,4,2]]) {
-    for (const input of [1,limit]) {
+test('Quick Strike takes odd dice and Dash takes even dice at both levels', () => {
+  for (const up of [false,true]) {
+    for (const [key,accepted,rejected] of [['quick',5,6],['dash',6,5]]) {
+      const {game,battle,enemy} = warriorBattle([key,up]);
+      const [wrong] = dice(game,rejected);
+      assert.equal(game.placeDie(wrong.id,0,0),false);
+      cast(game,0,accepted);
+      const amount = up ? 8 : 6;
+      assert.equal(enemy.hp,key === 'quick' ? 100 - amount : 100);
+      assert.equal(battle.block,key === 'dash' ? amount : 0);
+      assert.equal(battle.rerolls,up ? 3 : 2);
+    }
+  }
+});
+
+test('Bump returns one die without rerolling and the upgrade accepts 5 or higher', () => {
+  for (const [up,rejected,inputs] of [[false,6,[1,5]],[true,4,[5,6]]]) {
+    for (const input of inputs) {
       const {game,battle,enemy} = warriorBattle(['bump',up]);
-      const [tooHigh] = dice(game,limit+1);
-      assert.equal(game.placeDie(tooHigh.id,0,0),false);
+      const [wrong] = dice(game,rejected);
+      assert.equal(game.placeDie(wrong.id,0,0),false);
       battle.powers.flint = 3;
       cast(game,0,input);
-      assert.deepEqual(battle.dice.map(die => die.value),[input+increment]);
+      assert.deepEqual(battle.dice.map(die => die.value),[up ? 6 : input + 1]);
       assert.equal(battle.rerolls,1);
       assert.equal(enemy.hp,100);
     }
   }
+});
+
+test('upgraded Bump discards after its second cast or at end of turn after one cast', () => {
+  const {game,battle} = warriorBattle(['bump',true]);
+  const first = battle.hand[0];
+  assert.ok(game.endTurn());
+  assert.equal(battle.hand[0],first);
+
+  cast(game,0,5);
+  assert.equal(battle.hand[0],first);
+  const [committed] = battle.dice;
+  assert.ok(game.placeDie(committed.id,0,0));
+  assert.ok(game.endTurn());
+  const next = battle.hand[0];
+  assert.notEqual(next,first);
+  assert.equal(next.sockets[0].length,0);
+
+  cast(game,0,5);
+  assert.equal(battle.hand[0],next);
+  assert.ok(game.placeDie(battle.dice[0].id,0,0));
+  assert.ok(game.play(0));
+  assert.notEqual(battle.hand[0],next);
+  assert.equal(battle.hand[0].id,next.id);
+  assert.equal(game.canPlace(battle.dice[0].id,0,0),false);
+  assert.ok(game.endTurn());
+  cast(game,0,5);
 });
 
 test('Sundering Strike deals face damage before applying its six-only Vulnerable', () => {
@@ -508,9 +549,9 @@ test('Half Moon Charm refills its slot immediately with either version', () => {
     const {game,battle} = warriorBattle(['half-moon-charm',up],['strike']);
     const index = battle.hand.findIndex(hand => hand?.key === 'half-moon-charm');
     const charm = battle.hand[index];
-    cast(game,index,6);
-    assert.equal(battle.dice.length,up ? 2 : 1);
-    assert.equal(battle.dice.reduce((sum,die) => sum+die.value,0),6);
+    assert.equal(game.remaining(charm),up ? 4 : 6);
+    cast(game,index,up ? 4 : 6);
+    assert.deepEqual(battle.dice.map(die => die.value),[6]);
     assert.equal(battle.waiting.has(index),false);
     assert.equal(battle.exerted.length,0);
     assert.ok(battle.hand[index]);

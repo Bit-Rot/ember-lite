@@ -103,7 +103,7 @@ function rate(game, plan) {
   if (partial) return .72 - 2 * burn;
   const values = {
     strike:() => hit(face+2*up), defend:() => Math.max(redraw,shield(face+2*up)), bash:() => hit(6+2*up)+2,
-    bump:() => (face + 1 + up === 6 ? 2.7 : 1.5) + up,
+    bump:() => face === 5 ? 2.7 : up ? .3 : 1.5,
     'sundering-strike':() => hit(face)+(face === 6 ? 2+up : 0),
     splitter:() => 5.5+face/4, hammer:() => hit(12+3*up), sand:() => 4.8+shield(2+2*up),
     balanced:() => hit(3+2*up)+shield(3+2*up), lucky:() => 4.1, uppercut:() => hit(1,3+up),
@@ -132,7 +132,7 @@ function rate(game, plan) {
     'crescent-moon-blade':() => battle.turn % 2 ? shield(face+2*up) : hit(face+2*up),
     'crystal-sword':() => hit((2+up)*face), dagger:() => hit(face+up), detonator:() => hit(target.poison),
     fireworks:() => hit((target.poison+target.weak+target.vulnerable+target.strength+target.block)*(1+up)),
-    'half-moon-charm':() => up ? 10 : 6, 'iron-shield':() => shield(face+up),
+    'half-moon-charm':() => 6, 'iron-shield':() => shield(face+up),
     'juggling-ball':() => hit(face)+5, 'kite-shield':() => shield(8),
     'last-stand':() => game.hp < 12 && !battle.survive ? 12 : 1,
     'lightning-rod':() => hit(battle.rodCharge.get(card.id) ?? 0),

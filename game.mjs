@@ -68,6 +68,12 @@ export function countdownTarget(instance,index = 0) {
 }
 
 const upgraded = card => card.up && !card.dampened;
+export function reuseCount(card) {
+  const spec = cards[card.key];
+  const reuses = upgraded(card) ? spec.upgradedReusable ?? spec.reusable : spec.reusable;
+  return reuses === true ? Infinity : reuses ?? 0;
+}
+
 const hasCommitments = card => card.sockets.some(socket => socket.length) || card.progress.some(Boolean);
 
 export function enemyIntent(enemy,battle) {
@@ -102,7 +108,7 @@ export function enemyIntent(enemy,battle) {
 export function canUpgrade(card) {
   const spec = cards[card.key];
   return !card.up && (spec.text !== spec.upgraded || spec.slots.join() !== spec.upgradedSlots.join() ||
-    (spec.upgradedDetail ?? spec.detail) !== spec.detail);
+    (spec.upgradedDetail ?? spec.detail) !== spec.detail || reuseCount({...card,up:true}) !== reuseCount(card));
 }
 
 export class Game {
@@ -234,7 +240,7 @@ export class Game {
     this.battle = {
       encounter:key, kind:['easy','hard'].includes(encounter.tier) ? 'normal' : encounter.tier,
       enemies, target:0, turn:0, draw:shuffled(this.deck,this.rng), discard:[], exhaust:[],
-      exerted:[], waiting:new Set(), rodCharge:new Map(), ratchetCharge:new Map(), ghostCards:new Set(), fury:0, reduce:0, survive:false,
+      exerted:[], waiting:new Set(), reusableUses:new Map(), rodCharge:new Map(), ratchetCharge:new Map(), ghostCards:new Set(), fury:0, reduce:0, survive:false,
       aiRng:this.enemyRng, afflictions:{}, casts:0, skills:0, tempDexterity:0,
       hand:Array(6).fill(null), dice:[], rerolls:0, block:0, weak:0, tempStrength:0,
       strength:Number(this.has('iron')) + Number(this.has('tendon')),
@@ -302,6 +308,7 @@ export class Game {
   startTurn() {
     const battle = this.battle;
     battle.turn++;
+    battle.reusableUses.clear();
     battle.reduce = 0;
     battle.casts = 0;
     battle.skills = 0;
@@ -524,8 +531,10 @@ export class Game {
   }
 
   canUse(hand) {
-    const {afflictions,casts,skills,turn} = this.battle;
-    return !hand.obstruction && (!afflictions.ringing || casts < afflictions.ringing) &&
+    if (hand.obstruction) return false;
+    const {afflictions,casts,skills,turn,reusableUses} = this.battle;
+    return (reusableUses.get(hand.id) ?? 0) <= reuseCount(hand) &&
+      (!afflictions.ringing || casts < afflictions.ringing) &&
       (!afflictions.smog || cards[hand.key].type !== 'skill' || skills < afflictions.smog) &&
       (hand.key !== 'polar-star' || turn % 2 === Number(hand.up && !hand.dampened));
   }
@@ -815,7 +824,10 @@ export class Game {
     const spec = cards[hand.key];
     const exhaust = cast && (battle.ghostCards.has(hand.id) || spec.oncePerBattle ||
       spec.type === 'power' || hand.key === 'impervious');
-    if (spec.reusable && resolved && !exhaust) {
+    const reuses = reuseCount(hand);
+    const uses = battle.reusableUses.get(hand.id) ?? 0;
+    if (cast && reuses > 0 && Number.isFinite(reuses)) battle.reusableUses.set(hand.id,uses + 1);
+    if (resolved && !exhaust && uses < reuses) {
       hand.used = true;
       this.clearSockets(hand);
       this.syncDampening();
@@ -905,7 +917,7 @@ export class Game {
       case 'blight': if (target) target.poison *= 2; break;
       case 'broadsword': this.hit(value + 2 + up); break;
       case 'buckler': this.block(6 + 2 * up); break;
-      case 'bump': this.addDie(value + 1 + up); break;
+      case 'bump': this.addDie(Math.min(6,value + 1 + up)); break;
       case 'sundering-strike':
         this.hit(value);
         if (value === 6 && target) this.debuffEnemy(target,'vulnerable',1 + up);
@@ -930,10 +942,7 @@ export class Game {
         if (stacks > 0) this.hit(stacks * (1 + up));
         break;
       }
-      case 'half-moon-charm':
-        if (up) this.splitDie(6);
-        else this.addDie(6);
-        break;
+      case 'half-moon-charm': this.addDie(6); break;
       case 'iron-shield': this.block(value + up); break;
       case 'juggling-ball': this.hit(value); this.addDie(); break;
       case 'kite-shield': this.block(8); break;
@@ -1210,7 +1219,7 @@ export class Game {
         battle.hand[index] = null;
         battle.waiting.add(index);
       }
-      else if (hand.used && !hasCommitments(hand)) this.waitToRefill(index);
+      else if (hand.used && (!hasCommitments(hand) || battle.reusableUses.has(hand.id))) this.waitToRefill(index);
     }
     for (const enemy of battle.enemies) {
       if (enemy.hp > 0 && enemy.constrict) this.damagePlayer(enemy.constrict);

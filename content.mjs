@@ -16,7 +16,7 @@ function warriorCard(name, rarity, type, slots, text, icon, options = {}) {
 }
 
 const warriorCards = {
-  bump: warriorCard('Bump','basic',skill,['5-'],'Increase the die by 1.','die', {upgrade:'Increase the die by 2.',upgradedSlots:['4-']}),
+  bump: warriorCard('Bump','basic',skill,['5-'],'Increase the die by 1.','die', {upgrade:'Increase the die by 2, up to 6.',upgradedSlots:['5+'],upgradedReusable:1}),
   'sundering-strike': warriorCard('Sundering Strike','basic',attack,[any],'Deal damage equal to the die’s value. On a 6, apply 1 Vulnerable.','blade', {upgrade:'Deal damage equal to the die’s value. On a 6, apply 2 Vulnerable.'}),
   'anvil-drop': warriorCard('Anvil Drop','rare',attack,['6','6'],'Deal 32 damage. Gain 6 Block.','hammer', {upgrade:'Deal 40 damage. Gain 6 Block.'}),
   brace: warriorCard('Brace','uncommon',skill,[even,even],'Double your current Block. Exhaust.','shield', {upgradedSlots:[even],oncePerBattle:true}),
@@ -46,7 +46,7 @@ const warriorCards = {
   dagger: warriorCard('Dagger', 'common', attack, ['3-'], 'Deal damage equal to the die’s value.', 'blade', {upgrade:'Deal damage equal to the die’s value plus 1.', reusable:true}),
   detonator: warriorCard('Detonator', 'uncommon', attack, [even], 'Deal damage equal to the enemy’s current Poison.', 'spark', {upgradedSlots:[any]}),
   fireworks: warriorCard('Fireworks', 'uncommon', attack, [even], 'Deal 1 damage per stack of status effects on the enemy.', 'spark', {upgrade:'Deal 2 damage per stack of status effects on the enemy.'}),
-  'half-moon-charm': warriorCard('Half Moon Charm', 'uncommon', skill, ['(6)'], 'Gain a die showing 6.', 'die', {upgrade:'Gain two dice that add up to 6.'}),
+  'half-moon-charm': warriorCard('Half Moon Charm', 'uncommon', skill, ['(6)'], 'Gain a die showing 6.', 'die', {upgradedSlots:['(4)']}),
   'iron-shield': warriorCard('Iron Shield', 'common', skill, [any], 'Gain Block equal to the die’s value.', 'shield', {upgrade:'Gain Block equal to the die’s value plus 1.'}),
   'juggling-ball': warriorCard('Juggling Ball', 'uncommon', attack, ['3-'], 'Deal damage equal to the die’s value. Roll a die.', 'die', {upgradedSlots:['4-'], exert:true}),
   'kite-shield': warriorCard('Kite Shield', 'uncommon', skill, ['(14)'], 'Gain 8 Block.', 'shield', {upgradedSlots:['(10)']}),
@@ -79,8 +79,8 @@ export const cards = {
   lucky: card('Lucky Day', 'common', skill, [any], 'Roll a die.', 'Roll a die. Gain 1 reroll.', 'die'),
   uppercut: card('Uppercut', 'common', attack, [odd], 'Deal 1 damage 3 times.', 'Deal 1 damage 4 times.', 'fist'),
   jab: card('Jab Jab…', 'common', attack, [any], 'Deal 3 damage. Gain 2 Strength this turn.', 'Deal 5 damage. Gain 3 Strength this turn.', 'fist'),
-  quick: card('Quick Strike', 'common', attack, [any], 'Deal 6 damage. Gain 1 reroll.', 'Deal 8 damage. Gain 2 rerolls.', 'blade'),
-  dash: card('Dash', 'common', skill, [any], 'Gain 6 Block. Gain 1 reroll.', 'Gain 8 Block. Gain 2 rerolls.', 'wind'),
+  quick: card('Quick Strike', 'common', attack, [odd], 'Deal 6 damage. Gain 1 reroll.', 'Deal 8 damage. Gain 2 rerolls.', 'blade'),
+  dash: card('Dash', 'common', skill, [even], 'Gain 6 Block. Gain 1 reroll.', 'Gain 8 Block. Gain 2 rerolls.', 'wind'),
   immolate: card('Immolate', 'common', attack, ['(5)'], 'Lose 1 HP. Deal 5 damage to all enemies.', 'Lose 1 HP. Deal 7 damage to all enemies.', 'flame'),
   increment: card('Increment', 'common', skill, ['4-'], 'Increase the die by 1.', 'Increase the die by 1.', 'die', ['5-']),
   whirlwind: {...card('Whirlwind','uncommon',attack,['6*'],'Deal X damage to ALL enemies.','Deal X damage to ALL enemies.','wind'), detail:'Committed sixes add 6 damage each.',upgradedDetail:'Committed sixes add 7 damage each.'},

@@ -27,7 +27,7 @@ Reloading or choosing **Reset run** in the game menu returns to character select
 - Claim combat rewards one at a time from the victory dialog. Selecting **Card reward** opens a card picker with a **Show upgrades** checkbox for previewing each card’s upgrade. **Continue** returns to the map and leaves any unclaimed rewards behind.
 - Start with 99 gold. Normal victories offer 10–20 gold and an optional card from three choices. Elite victories offer 25–35 gold, a card choice with elite rarity odds, and an unowned relic while supplies last. Common/uncommon/rare card odds start at 60/37/3 for normal fights and 50/40/10 for elites, before the existing rare offset.
 - Shops stock five distinct character cards, one at half price, and up to three unowned relics. Card bases are 50/75/150 gold with ±5% variance. Relic bases are 175/225/275 gold with ±15% variance. Elite and shop relics use common/uncommon/rare odds of 55/30/15 before stock fallback. Deck removal costs 75 gold plus 25 per previous paid removal, once per shop. Cancelling costs no gold.
-- Campfires offer one card upgrade or healing for 30% of maximum HP, rounded down before relic bonuses. The relic panel describes acquired relics.
+- Campfires offer one card upgrade or healing for 30% of maximum HP, rounded down before relic bonuses. Toggle **Show upgrades** in the upgrade picker to preview the changes. The relic panel describes acquired relics.
 
 ## Card Gallery
 

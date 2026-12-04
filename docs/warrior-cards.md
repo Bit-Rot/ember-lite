@@ -8,7 +8,7 @@ Four Strikes, four Defends, Bump, and Sundering Strike.
 
 | Card | Base | Upgrade |
 | --- | --- | --- |
-| Bump | Accepts 5 or less. Increase the die by 1. | Accepts 4 or less. Increase the die by 2. |
+| Bump | Accepts 5 or less. Increase the die by 1. | Accepts 5 or higher. Increase the die by 2, up to 6. **Reusable 1.** |
 | Sundering Strike | Any die. Deal damage equal to its value. On a 6, apply 1 Vulnerable. | Apply 2 Vulnerable on a 6. |
 
 ## Equipment adaptations
@@ -103,7 +103,7 @@ The **Before** entry records the source description and its upgrade. The **After
 
 - **Before** `[(6)]` Gain a die showing 6. **Upgrade** Gain two dice that add up to 6.
 - **After** `[(6)]` Gain a die showing 6.
-- **After upgrade** `[(6)]` Gain two dice that add up to 6.
+- **After upgrade** `[(4)]` Gain a die showing 6.
 
 ### Iron Shield
 
@@ -239,7 +239,7 @@ The **Before** entry records the source description and its upgrade. The **After
 | Watchtower | Countdown 10. Completed countdowns grant 3 Block for the rest of combat. Exhaust. | Gain 4 Block per completion. |
 
 The Warrior shares Dash, Hammer Time, Quick Strike, Shields Up, and Whirlwind
-with the Ember Knight. Whirlwind’s Stackable socket keeps committed sixes
+with the Ember Knight. Dash accepts even dice and Quick Strike accepts odd dice. Whirlwind’s Stackable socket keeps committed sixes
 between turns. Each six adds 6 damage to the next cast, or 7 when upgraded.
 
 ## Retired from Warrior offers

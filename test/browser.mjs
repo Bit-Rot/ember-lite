@@ -208,7 +208,8 @@ async function checkGallery(width,height) {
   assert.equal(await toggle.isChecked(),true);
   assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
   assert.match(await whirlwind.locator('.card-text').innerText(),/Deal X damage to ALL enemies.*7 damage/s);
-  assert.deepEqual(await bump.locator('.preview-slots .sr-only').allTextContents(),['4 or lower']);
+  assert.deepEqual(await bump.locator('.preview-slots .sr-only').allTextContents(),['5 or higher']);
+  assert.equal(await bump.getByText('Reusable 1',{exact:true}).count(),1);
   assert.match(await bump.locator('.card-text').innerText(),/Increase the die by 2/);
   assert.match(await sundering.locator('.card-text').innerText(),/2 Vulnerable/);
   assert.equal(await dialog.locator('[data-card-key="battle-axe"] sup').count(),0);
@@ -500,23 +501,47 @@ try {
     await click('event','leave');
     await click('explore','1,1');
     await click('camp',up ? 'upgrade' : 'rest');
-    if (up) await activate(page,page.getByRole('button',{name:/Bump/}));
+    if (up) {
+      const preview = page.getByRole('checkbox',{name:'Show upgrades'});
+      const choice = page.getByRole('button',{name:/Bump/});
+      assert.equal(await preview.isChecked(),false);
+      assert.deepEqual(await choice.locator('.preview-slots .sr-only').allTextContents(),['5 or lower']);
+      await activate(page,preview);
+      assert.equal(await preview.isChecked(),true);
+      assert.deepEqual(await choice.locator('.preview-slots .sr-only').allTextContents(),['5 or higher']);
+      assert.equal(await choice.getByText('Reusable 1',{exact:true}).count(),1);
+      await noHorizontalOverflow(page);
+      await capture(page,'upgrade-picker-' + width);
+      await activate(page,preview);
+      assert.deepEqual(await choice.locator('.preview-slots .sr-only').allTextContents(),['5 or lower']);
+      await activate(page,preview);
+      await click('cancel-choice');
+      await click('camp','upgrade');
+      assert.equal(await preview.isChecked(),false);
+      await activate(page,choice);
+    }
     await click('explore','2,0');
 
-    const six = die(page,await loose(6).getAttribute('data-die'));
     const bump = card('Bump');
     const bumpIndex = await bump.getAttribute('data-hand');
     assert.equal(await bump.locator('.card-name sup').count(),Number(up));
     const rerolls = await action(page,'reroll').innerText();
-    await activate(page,loose(4));
+    await activate(page,loose(up ? 6 : 4));
     await click('slot',bumpIndex + ',0');
     await click('play',bumpIndex);
     const faces = await page.locator('.dice-tray .die').evaluateAll(dice => dice.map(die => die.querySelectorAll('i').length));
-    assert.deepEqual(faces,up ? [6,3,6] : [6,3,5]);
+    assert.deepEqual(faces,up ? [4,3,6] : [6,3,5]);
+    if (up) {
+      assert.equal(await bump.getByText('Reusable 1',{exact:true}).count(),1);
+      await activate(page,loose(6));
+      await click('slot',bumpIndex + ',0');
+      await click('play',bumpIndex);
+      assert.equal(await bump.count(),0);
+    }
     assert.equal(await action(page,'reroll').innerText(),rerolls);
 
     const strikeIndex = await card('Sundering Strike').getAttribute('data-hand');
-    await activate(page,six);
+    await activate(page,loose(6));
     await click('slot',strikeIndex + ',0');
     await click('play',strikeIndex);
     assert.equal(await page.locator('[aria-label="Vulnerable 1"]').count(),1);
@@ -663,7 +688,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed combat portraits, enemy intents, combat reward claims and upgrade previews, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Bump versions, Sundering Strike, cross-turn locked dice, and both full campaigns.');
+  console.log('Chromium passed combat portraits, enemy intents, combat reward claims and upgrade previews, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, card upgrade previews, both Bump versions, Sundering Strike, cross-turn locked dice, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

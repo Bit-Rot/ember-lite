@@ -2,7 +2,7 @@ import {cards, characters} from './content.mjs';
 import {encounters, foes} from './encounters.mjs';
 import {relics} from './relics.mjs';
 import {statuses} from './statuses.mjs';
-import {Game, canUpgrade, countdownCost, enemyIntent, seededRandom, slotRules, stackableFace} from './game.mjs';
+import {Game, canUpgrade, countdownCost, enemyIntent, reuseCount, seededRandom, slotRules, stackableFace} from './game.mjs';
 import {icon} from './icons.mjs';
 import {showCampaignMap} from './map-view.mjs';
 import {enemyIntentKinds,enemyPowers,obstructions,playerPowers} from './enemy-rules.mjs';
@@ -123,6 +123,11 @@ function cardContents(instance,inCombat = false) {
   const spec = cards[instance.key];
   const upgraded = instance.up && !instance.dampened;
   const detail = upgraded ? spec.upgradedDetail ?? spec.detail : spec.detail;
+  const reuses = reuseCount(instance);
+  const reusable = Number.isFinite(reuses) ? 'Reusable ' + reuses : 'Reusable';
+  const reuseTip = Number.isFinite(reuses) ? 'Can be reused ' + (reuses === 1 ? 'once' : reuses + ' times') +
+    ' this turn. Discard after the final use or at end of turn if played.' :
+    'After use, this card stays in hand until the end of your turn.';
   return '<div class="card-name">' + spec.name + (upgraded ? '<sup>+</sup>' : '') + '</div>' +
     '<div class="card-art"><img src="./assets/cards/' + instance.key + '.webp" width="420" height="280" alt="" draggable="false"></div>' +
     '<div class="card-text">' + cardText(instance,inCombat) +
@@ -131,7 +136,7 @@ function cardContents(instance,inCombat = false) {
     (inCombat && game.battle.ghostCards.has(instance.id) && !spec.oncePerBattle && spec.type !== 'power' &&
       instance.key !== 'impervious' ? ' <strong class="card-keyword" title="A Ghost die gave this card Exhaust for this combat.">Exhaust</strong>' : '') +
     (spec.exert ? ' <strong class="card-keyword" title="After leaving your hand, this card and its slot wait until your next turn.">Exert</strong>' : '') +
-    (spec.reusable ? ' <strong class="card-keyword" title="After use, this card stays in hand until the end of your turn.">Reusable</strong>' : '') +
+    (reuses ? ' <strong class="card-keyword" title="' + reuseTip + '">' + reusable + '</strong>' : '') +
     '</div>';
 }
 
@@ -357,6 +362,10 @@ function cardGrid(items, style = '') {
   return '<div class="card-grid ' + style + '">' + items.join('') + '</div>';
 }
 
+function deckChoices(options, preview = false) {
+  return options.map(card => cardOption(preview ? {...card,up:true} : card,'choose-id',card.id));
+}
+
 function offer(name, details, glyph, action, value, locked = false, used = false) {
   return '<button class="offer' + (used ? ' spent' : '') + '" data-action="' + action + '" data-value="' + value +
     '"' + disabled(locked) + '>' + icon(used ? 'check' : glyph) + '<span><strong>' + name +
@@ -450,8 +459,10 @@ function roomView(phase,animate) {
       const titles = {new:'Choose a card', upgrade:'Upgrade a card', remove:'Remove a card', transform:'Transform a card', relic:'Choose a relic'};
       const choices = mode === 'new' ? rewardCards(options,'choose-key',up) : mode === 'relic' ?
         offerList(options.map(key => offer(relics[key].name,relics[key].text,relics[key].icon,'choose-key',key))) :
-        cardGrid(options.map(card => cardOption(mode === 'upgrade' ? {...card,up:true} : card,'choose-id',card.id)), 'deck-grid');
-      return screen(titles[mode],choices,button('Back','cancel-choice'),'',
+        cardGrid(deckChoices(options),'deck-grid');
+      const preview = mode === 'upgrade' ?
+        '<label class="upgrade-toggle"><input id="upgrade-previews" type="checkbox"> Show upgrades</label>' : '';
+      return screen(titles[mode],preview + choices,button('Back','cancel-choice'),'',
         origin === 'shop' ? 'Costs ' + game.removalPrice + ' gold' : cost ? 'Costs ' + cost + ' HP' : '', 'deck');
     }
     case 'treasure':
@@ -697,6 +708,11 @@ document.addEventListener('click', event => {
 
 rewards.addEventListener('cancel',event => event.preventDefault());
 rewardUpgrades.addEventListener('change',renderRewardCards);
+room.addEventListener('change',event => {
+  if (event.target.id === 'upgrade-previews') {
+    room.querySelector('.deck-grid').innerHTML = deckChoices(game.choice.options,event.target.checked).join('');
+  }
+});
 
 inspect.addEventListener('click',event => { if (event.target === inspect) inspect.close(); });
 
