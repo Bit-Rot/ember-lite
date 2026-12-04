@@ -31,17 +31,22 @@ const errors = [];
 const capture = (page,name) => process.env.EMBER_ODDS_EVIDENCE ?
   page.screenshot({path:process.env.EMBER_ODDS_EVIDENCE + '/' + name + '.png'}) : undefined;
 
-async function open(seed,width,height) {
+async function open(seed,width,height,character = 'knight') {
   const page = await browser.newPage({viewport:{width,height},hasTouch:width < 600,reducedMotion:'reduce'});
   page.on('pageerror',error => errors.push(error.message));
   page.on('response',response => {
     if (response.status() >= 400 && response.url().startsWith(base)) errors.push(response.status() + ' ' + response.url());
   });
   await page.goto(base + '?seed=' + encodeURIComponent(seed));
-  await page.locator('.campaign-board').waitFor();
-  assert.equal(await phase(page),'map');
-  assert.equal(await page.getByRole('heading',{name:'Campaign map'}).count(),1);
-  assert.equal(await page.getByRole('button',{name:'Deck, 9 cards'}).count(),1);
+  await page.getByRole('heading',{name:'Choose a character'}).waitFor();
+  assert.equal(await phase(page),'character-select');
+  if (character) {
+    await activate(page,action(page,'character',character));
+    assert.equal(await phase(page),'map');
+    assert.equal(await page.getByRole('heading',{name:'Campaign map'}).count(),1);
+    const deckSize = characters[character].starters.length;
+    assert.equal(await page.getByRole('button',{name:'Deck, ' + deckSize + ' cards'}).count(),1);
+  }
   return page;
 }
 
@@ -129,7 +134,8 @@ async function checkGalleryPool(dialog,character) {
 
 async function checkGallery(width,height) {
   const seed = 'browser-gallery';
-  const page = await open(seed,width,height);
+  const startingCharacter = width === 320 ? 'warrior' : width === 390 ? null : 'knight';
+  const page = await open(seed,width,height,startingCharacter);
   const menu = page.locator('#run-menu summary');
   const openButton = page.getByRole('button',{name:'Card Gallery',exact:true});
   const desktop = width >= 600;
@@ -140,27 +146,35 @@ async function checkGallery(width,height) {
     await action(page,'explore',tile.id).click();
     await page.locator('.dice-tray .die').first().press('Enter');
     assert.equal(await page.locator('.die.selected').count(),1);
-  } else if (width === 320) {
-    await menu.tap();
-    await action(page,'character','warrior').tap();
   }
 
   const run = await page.locator('#room').innerHTML();
   const hud = await page.locator('#hud-stats').innerHTML();
   await (desktop ? menu.press('Enter') : menu.tap());
+  assert.deepEqual(await page.locator('.run-menu-panel button').allTextContents(),['Card Gallery','Reset run']);
   await (desktop ? openButton.press('Enter') : openButton.tap());
   const dialog = page.getByRole('dialog',{name:'Card Gallery'});
-  const character = dialog.getByLabel('Character',{exact:true});
+  const character = dialog.getByRole('radiogroup',{name:'Character'});
+  const radio = key => character.getByRole('radio',{name:characters[key].name});
+  const characterButton = key => character.getByText(characters[key].name,{exact:true});
   const toggle = dialog.getByRole('checkbox',{name:'Show upgrades'});
   const close = dialog.getByRole('button',{name:'Close'});
   const scroller = dialog.getByRole('region',{name:'Cards'});
   await dialog.waitFor();
-  const activeCharacter = width === 320 ? 'warrior' : 'knight';
-  assert.equal(await character.inputValue(),activeCharacter);
+  const activeCharacter = startingCharacter ?? 'knight';
+  assert.equal(await character.getByRole('radio',{checked:true}).count(),1);
+  assert.equal(await radio(activeCharacter).isChecked(),true);
   assert.equal(await toggle.isChecked(),false);
-  assert.equal(await character.evaluate(node => node === document.activeElement),true);
+  assert.equal(await radio(activeCharacter).evaluate(node => node === document.activeElement),true);
+  const knightBox = await characterButton('knight').boundingBox();
+  const warriorBox = await characterButton('warrior').boundingBox();
+  assert.equal(knightBox.y,warriorBox.y);
+  assert.ok(knightBox.x + knightBox.width <= warriorBox.x);
   await checkGalleryPool(dialog,activeCharacter);
-  if (activeCharacter !== 'warrior') await character.selectOption('warrior');
+  if (desktop) await page.keyboard.press('ArrowRight');
+  else if (activeCharacter !== 'warrior') await characterButton('warrior').tap();
+  assert.equal(await radio('warrior').isChecked(),true);
+  assert.equal(await radio('knight').isChecked(),false);
   await checkGalleryPool(dialog,'warrior');
   const strike = dialog.locator('[data-card-key="strike"]');
   const ram = dialog.locator('[data-card-key="battering-ram"]');
@@ -169,6 +183,8 @@ async function checkGallery(width,height) {
   assert.equal(await ram.locator('img').evaluate(node => node.decode().then(() => node.naturalWidth > 0)),true);
 
   if (desktop) {
+    await page.keyboard.press('Tab');
+    assert.equal(await scroller.evaluate(node => node === document.activeElement),true);
     await page.keyboard.press('Tab');
     assert.equal(await toggle.evaluate(node => node === document.activeElement),true);
     await page.keyboard.press('Space');
@@ -180,26 +196,31 @@ async function checkGallery(width,height) {
   assert.deepEqual(await ram.locator('.preview-slots .sr-only').allTextContents(),['Even die']);
   assert.equal(await ram.locator('sup').innerText(),'+');
   assert.equal(await dialog.locator('[data-card-key="battle-axe"] sup').count(),0);
-  await character.selectOption('knight');
+  await activate(page,characterButton('knight'));
   assert.equal(await toggle.isChecked(),true);
   await checkGalleryPool(dialog,'knight');
   assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
-  await character.selectOption('warrior');
+  await activate(page,characterButton('warrior'));
   await capture(page,'card-gallery-' + width);
 
   await noHorizontalOverflow(page);
   assert.equal(await scroller.evaluate(node => node.scrollWidth <= node.clientWidth),true);
+  const upgradeLabel = dialog.getByText('Show upgrades',{exact:true});
+  const footer = await upgradeLabel.boundingBox();
+  const cardsBox = await scroller.boundingBox();
+  const dialogBox = await dialog.boundingBox();
+  assert.ok(footer.y >= cardsBox.y + cardsBox.height && footer.y + footer.height <= height);
+  assert.ok(footer.x - dialogBox.x < 25);
   if (desktop) {
     await toggle.focus();
     await page.keyboard.press('Tab');
-    assert.equal(await scroller.evaluate(node => node === document.activeElement),true);
-    await page.keyboard.press('Tab');
     assert.equal(await close.evaluate(node => node === document.activeElement),true);
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await toggle.evaluate(node => node === document.activeElement),true);
     await page.keyboard.press('Shift+Tab');
     assert.equal(await scroller.evaluate(node => node === document.activeElement),true);
     await page.keyboard.press('PageDown');
     await page.waitForFunction(() => document.querySelector('#gallery-cards').scrollTop > 0);
-    await page.keyboard.press('Escape');
   } else {
     const rect = await scroller.boundingBox();
     const input = await page.context().newCDPSession(page);
@@ -215,10 +236,12 @@ async function checkGallery(width,height) {
     await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await page.waitForFunction(() => document.querySelector('#gallery-cards').scrollTop > 0,null,{timeout:5000});
     await input.detach();
-    const controls = await close.boundingBox();
-    assert.ok(controls.y >= 0 && controls.y + controls.height <= height);
-    await close.tap();
   }
+  assert.deepEqual(await upgradeLabel.boundingBox(),footer);
+  const closeBox = await close.boundingBox();
+  assert.ok(closeBox.y >= 0 && closeBox.y + closeBox.height <= height);
+  if (desktop) await page.keyboard.press('Escape');
+  else await close.tap();
   await dialog.waitFor({state:'hidden',timeout:5000});
   await page.waitForFunction(() => document.activeElement === document.querySelector('#run-menu summary'));
   assert.equal(await page.locator('#room').innerHTML(),run);
@@ -226,7 +249,7 @@ async function checkGallery(width,height) {
 
   await activate(page,menu);
   await activate(page,openButton);
-  assert.equal(await character.inputValue(),activeCharacter);
+  assert.equal(await radio(activeCharacter).isChecked(),true);
   assert.equal(await toggle.isChecked(),false);
   assert.equal(await scroller.evaluate(node => node.scrollTop),0);
   await page.close();
@@ -295,9 +318,14 @@ try {
       await page.locator('#run-menu summary').tap();
       await noHorizontalOverflow(page);
       await page.getByRole('button',{name:'Reset run'}).tap();
+      assert.equal(await phase(page),'character-select');
+      assert.equal(await page.locator('#hud-stats').isVisible(),false);
+      assert.equal(await page.locator('#trail').isVisible(),false);
+      assert.equal(await page.locator('.campaign-board').count(),0);
+      await action(page,'character','warrior').tap();
       assert.equal(await phase(page),'map');
       assert.equal(await page.locator('.gold').innerText(),'99');
-      assert.equal(await page.getByRole('button',{name:'Deck, 9 cards'}).count(),1);
+      assert.equal(await page.getByRole('button',{name:'Deck, 10 cards'}).count(),1);
       assert.match(await page.locator('#trail').innerText(),/ACT I\s+Map turn 0\s+Boss at turn 16/);
       assert.equal(await page.locator('button.campaign-hex').count(),6);
       assert.equal(await page.locator('.campaign-hex[data-current]').getAttribute('data-tile'),'0,0');
@@ -368,9 +396,9 @@ try {
       await page.keyboard.press('Tab');
       await page.keyboard.press('Tab');
       await page.keyboard.press('Enter');
-      assert.equal(await phase(page),'map');
+      assert.equal(await phase(page),'character-select');
       assert.equal(await page.locator('[data-die]').count(),0);
-      assert.equal(await page.locator('h1').evaluate(heading => heading === document.activeElement),true);
+      assert.equal(await page.getByRole('heading',{name:'Choose a character'}).evaluate(heading => heading === document.activeElement),true);
     }
     await page.close();
   }
@@ -398,11 +426,8 @@ try {
 
   // Buy Sine Wave and reach a camp before a fight with two 2s on its second turn.
   for (const [up,width,height] of [[false,1280,720],[true,390,844]]) {
-    const page = await open('browser-sine-wave-112',width,height);
+    const page = await open('browser-sine-wave-112',width,height,'warrior');
     const click = (key,value) => activate(page,action(page,key,value));
-    await activate(page,page.locator('#run-menu summary'));
-    await click('character','warrior');
-    assert.equal(await page.getByRole('button',{name:'Deck, 10 cards'}).count(),1);
     await buyCard(page,'0,-1','-1,-1','sine-wave');
     await click('explore','-2,-1');
     await click('camp',up ? 'upgrade' : 'rest');
@@ -426,7 +451,7 @@ try {
   }
 
   for (const [character,seed,width,height] of [['knight','ember-10',1280,720],['warrior','ember-3',390,844]]) {
-    const complete = await open(seed,width,height);
+    const complete = await open(seed,width,height,character);
     const {game,actions} = playthrough(seed,character);
     assert.equal(game.phase,'victory');
     const phases = new Set();
@@ -454,9 +479,9 @@ try {
     assert.equal(await complete.getByRole('heading',{name:'Campaign cleared'}).count(),1);
     await capture(complete,character + '-victory');
     await activate(complete,action(complete,'restart'));
+    assert.equal(await phase(complete),'character-select');
+    await activate(complete,action(complete,'character',character));
     assert.equal(await phase(complete),'map');
-    await activate(complete,complete.locator('#run-menu summary'));
-    assert.equal(await action(complete,'character',character).getAttribute('aria-pressed'),'true');
     await complete.close();
   }
 

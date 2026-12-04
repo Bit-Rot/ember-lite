@@ -9,7 +9,7 @@ import {effectLabel,enemyPowers,obstructions,playerPowers} from './enemy-rules.m
 
 const seed = new URLSearchParams(location.search).get('seed');
 const newGame = character => new Game(seed ? seededRandom(seed) : Math.random, character);
-let game = newGame();
+let game = null;
 let selectedDie = null;
 let drag = null;
 let suppressClick = false;
@@ -19,7 +19,6 @@ const diePositions = new Map();
 const hudStats = document.querySelector('#hud-stats');
 const runMenu = document.querySelector('#run-menu');
 const menuButton = runMenu.querySelector('summary');
-const runCharacter = document.querySelector('#run-character');
 const trail = document.querySelector('#trail');
 const room = document.querySelector('#room');
 const inspect = document.querySelector('#inspect');
@@ -38,14 +37,16 @@ function button(label, action, value = '', classes = 'button', locked = false, g
 }
 
 function renderHud() {
+  hudStats.hidden = trail.hidden = !game;
+  if (!game) {
+    hudStats.replaceChildren();
+    trail.replaceChildren();
+    return;
+  }
   hudStats.innerHTML = '<span class="health" title="Health">' + icon('heart') + '<b>' + game.hp + '</b><span> / ' + game.maxHp +
     '</span></span>' + button('<span class="hud-label">Deck</span><b>' + game.deck.length + '</b>', 'inspect','deck','hud-button',false,'deck','Deck, ' + game.deck.length + ' cards') +
     button('<span class="hud-label">Relics</span><b>' + game.relics.length + '</b>', 'inspect','relic','hud-button',false,'relic','Relics, ' + game.relics.length) +
     '<span class="gold" aria-label="' + game.gold + ' gold">' + icon('coin') + '<b>' + game.gold + '</b></span>';
-  runCharacter.hidden = game.map.turn !== 0;
-  if (!runCharacter.hidden) {
-    for (const option of runCharacter.children) option.setAttribute('aria-pressed',option.dataset.value === game.character);
-  }
   const deadline = game.bossDeadline;
   trail.innerHTML = '<span class="act-label">Act ' + ['I','II','III'][game.act-1] + '</span>' +
     '<span>Map turn <b>' + game.map.turn + '</b></span>' +
@@ -350,8 +351,11 @@ function shopView() {
     button('Leave shop','leave-shop','','button primary'),'shop-scene','','coin');
 }
 
-function roomView(animate) {
-  switch (game.phase) {
+function roomView(phase,animate) {
+  switch (phase) {
+    case 'character-select':
+      return screen('Choose a character','<div class="run-characters">' + Object.entries(characters).map(([key,character]) =>
+        button(character.name,'character',key,'button',false,character.icon)).join('') + '</div>','','character-select');
     case 'battle': return combatView(animate);
     case 'reward': {
       const boss = game.battle.kind === 'boss';
@@ -399,17 +403,18 @@ function render({animate = false, focus = null} = {}) {
     drag = null;
   }
   renderHud();
-  room.dataset.phase = game.phase;
+  const phase = game?.phase ?? 'character-select';
+  room.dataset.phase = phase;
   stopMapLayout?.();
-  if (game.phase === 'map') {
+  if (phase === 'map') {
     stopMapLayout = showCampaignMap(room,game);
   } else {
     stopMapLayout = null;
-    room.innerHTML = roomView(animate);
+    room.innerHTML = roomView(phase,animate);
   }
-  if (previous && previous !== game.phase) {
+  if (previous && previous !== phase) {
     window.scrollTo(0,0);
-    room.querySelector(game.phase === 'battle' ? '.turn-label' : 'h1')?.focus({preventScroll:true});
+    room.querySelector(phase === 'battle' ? '.turn-label' : 'h1')?.focus({preventScroll:true});
   } else if (focus) {
     room.querySelector(focus)?.focus({preventScroll:true});
   }
@@ -454,7 +459,7 @@ function inspectRun(kind) {
 }
 
 function renderGallery() {
-  const {starters,pool} = characters[galleryCharacter.value];
+  const {starters,pool} = characters[galleryCharacter.querySelector(':checked').value];
   const seen = new Set();
   const groups = [['Starter',starters],['Common',pool.common],['Uncommon',pool.uncommon],['Rare',pool.rare]];
   galleryCards.innerHTML = groups.map(([label,keys]) => {
@@ -473,10 +478,12 @@ function renderGallery() {
 
 function openGallery() {
   runMenu.open = false;
-  galleryCharacter.value = game.character;
+  const option = galleryCharacter.querySelector('input[value="' + (game?.character ?? 'knight') + '"]');
+  option.checked = true;
   galleryUpgrades.checked = false;
   renderGallery();
   gallery.showModal();
+  option.focus({preventScroll:true});
   galleryCards.scrollTop = 0;
 }
 
@@ -486,12 +493,12 @@ function selectDie(id) {
 }
 
 function handleAction(action, value) {
+  if (action === 'character' && !game && Object.hasOwn(characters,value)) {
+    game = newGame(value);
+    return true;
+  }
+  if (!game) return false;
   switch (action) {
-    case 'character':
-      if (game.phase !== 'map' || game.map.turn !== 0 || game.character === value || !Object.hasOwn(characters,value)) return false;
-      game = newGame(value);
-      runMenu.open = false;
-      return true;
     case 'explore': return game.explore(value);
     case 'boss': return game.startBoss();
     case 'target': return game.targetEnemy(Number(value));
@@ -508,7 +515,6 @@ function handleAction(action, value) {
     case 'cancel-choice': return game.cancelChoice();
     case 'treasure': return game.takeTreasure();
     case 'camp': return game.camp(value === 'rest');
-    case 'restart': game = newGame(game.character); return true;
     default: return false;
   }
 }
@@ -549,7 +555,7 @@ document.addEventListener('click', event => {
   if (suppressClick && event.detail > 0) return;
   if (runMenu.open && !runMenu.contains(event.target)) runMenu.open = false;
   const die = event.target.closest('[data-die]');
-  if (die && game.phase === 'battle' && !game.battle.pending) {
+  if (die && game?.phase === 'battle' && !game.battle.pending) {
     const id = Number(die.dataset.die);
     if (die.classList.contains('slotted') && selectedDie === id) {
       settleDie(room.querySelector('[data-drop="pool"]'),id);
@@ -559,15 +565,15 @@ document.addEventListener('click', event => {
   const element = event.target.closest('[data-action]');
   if (!element || element.disabled) return;
   const {action, value} = element.dataset;
-  if (action === 'reset-run') {
+  if (action === 'reset-run' || action === 'restart') {
     runMenu.open = false;
-    game = newGame();
+    game = null;
     selectedDie = null;
     diePositions.clear();
     suppressClick = false;
     inspect.replaceChildren();
     render({focus:'h1'});
-    say('Run reset.');
+    if (action === 'reset-run') say('Run reset.');
     return;
   }
   if (action === 'card-gallery') { openGallery(); return; }
@@ -588,7 +594,7 @@ document.addEventListener('click', event => {
     const animate = action === 'play' || action === 'end-turn';
     const safeAction = CSS.escape(action);
     const safeValue = CSS.escape(value ?? '');
-    const focus = action === 'character' ? 'h1' : action === 'play' && game.battle?.waiting.has(Number(value))
+    const focus = action === 'play' && game.battle?.waiting.has(Number(value))
       ? '[data-waiting="' + safeValue + '"]'
       : '[data-action="' + safeAction + '"][data-value="' + safeValue + '"]';
     render({animate,focus});
@@ -695,7 +701,8 @@ document.addEventListener('keydown', event => {
 });
 
 galleryCharacter.innerHTML = Object.entries(characters).map(([key,character]) =>
-  '<option value="' + key + '">' + character.name + '</option>').join('');
+  '<label><input class="sr-only" type="radio" name="gallery-character" value="' + key + '">' +
+  '<span class="button">' + character.name + '</span></label>').join('');
 galleryCharacter.addEventListener('change',() => {
   renderGallery();
   galleryCards.scrollTop = 0;
@@ -705,7 +712,7 @@ gallery.addEventListener('click',event => { if (event.target === gallery) galler
 gallery.addEventListener('close',() => menuButton.focus({preventScroll:true}));
 gallery.addEventListener('keydown',event => {
   if (event.key !== 'Tab') return;
-  const [start,end] = event.shiftKey ? [galleryClose,galleryCards] : [galleryCards,galleryClose];
+  const [start,end] = event.shiftKey ? [galleryClose,galleryUpgrades] : [galleryUpgrades,galleryClose];
   if (event.target === start) {
     event.preventDefault();
     end.focus();
@@ -714,6 +721,4 @@ gallery.addEventListener('keydown',event => {
 galleryClose.innerHTML = icon('close');
 
 document.querySelector('.brand-mark').innerHTML = icon('flame');
-runCharacter.innerHTML = Object.entries(characters).map(([key,character]) =>
-  button(character.name,'character',key,'button',false,character.icon)).join('');
 render();

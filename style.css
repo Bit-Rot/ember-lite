@@ -119,6 +119,7 @@ img { -webkit-user-drag: none; user-select: none; }
   box-shadow: 0 8px 24px #000a;
 }
 
+.hud-stats[hidden], .trail[hidden] { display: none; }
 .trail {
   display: flex;
   justify-content: center;
@@ -182,9 +183,8 @@ h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.05; letter-spacing: -.024
 }
 .button:disabled { opacity: .52; }
 
-.character-picker:not([hidden]) { display: grid; gap: 5px; }
-.character-picker .button { min-height: 35px; padding: 5px 11px; }
-.character-picker .button[aria-pressed="true"] { border-color: #e6a66d; background: #4a3024; color: #ffe2b9; }
+.character-select .scene-panel { max-width: 460px; }
+.run-characters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
 .card-grid { display: grid; grid-template-columns: repeat(3,minmax(0, 172px)); justify-content: center; gap: 12px; }
 .deck-grid { grid-template-columns: repeat(auto-fit, minmax(123px, 1fr)); max-height: 54dvh; overflow: auto; padding: 5px; gap: 10px; }
@@ -594,24 +594,16 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
   overflow: hidden;
 }
 #card-gallery .dialog-heading { flex: none; margin-bottom: 10px; }
-.gallery-controls {
+.gallery-characters { display: flex; flex: none; gap: 8px; margin-bottom: 10px; }
+.gallery-characters .button { min-height: 35px; padding: 5px 11px; cursor: pointer; }
+.gallery-characters input:checked + .button { border-color: #e6a66d; background: #4a3024; color: #ffe2b9; }
+.gallery-characters input:focus-visible + .button { outline: 2px solid #ffce85; outline-offset: 2px; }
+.gallery-footer {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  padding-bottom: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
   font-size: 14px;
-}
-.gallery-controls select {
-  min-height: 35px;
-  max-width: 100%;
-  padding: 4px 7px;
-  border: 1px solid #825f49;
-  border-radius: 5px;
-  background: #322720;
-  color: inherit;
-  font: inherit;
 }
 .gallery-upgrade {
   display: inline-flex;
@@ -627,7 +619,7 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
   overscroll-behavior: contain;
   padding: 0 4px 8px;
 }
-.gallery-controls :focus-visible, .gallery-scroll:focus-visible {
+.gallery-scroll:focus-visible {
   outline: 2px solid #ffce85;
   outline-offset: -2px;
 }

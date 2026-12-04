@@ -114,7 +114,6 @@ export function playthrough(seed,character = 'knight',{aggressive = false} = {})
   const game = new Game(seededRandom(seed),character);
   const actions = [];
   function click(action,value = '') { actions.push({action,value:String(value)}); }
-  if (character !== 'knight') click('character',character);
   const fought = [];
   let lastBattle;
   for (let step = 0; step < 7000; step++) {
