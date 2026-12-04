@@ -188,9 +188,10 @@ function combatCard(hand, index) {
     const dice = hand.sockets[i];
     const countdown = countdownCost(rule);
     const stackable = stackableFace(rule);
-    const label = countdown ? game.remaining(hand,i) : slotDisplay(rule);
+    const remaining = countdown ? game.remaining(hand,i) : null;
+    const label = countdown ? '(' + remaining + ')' : slotDisplay(rule);
     const available = selectedDie !== null && game.canPlace(selectedDie,index,i);
-    const filled = countdown ? label === 0 : !stackable && !!dice.length;
+    const filled = countdown ? remaining === 0 : !stackable && !!dice.length;
     const many = countdown || stackable;
     const kept = dice.slice(0,4);
     const extra = dice.length - kept.length;
@@ -198,7 +199,7 @@ function combatCard(hand, index) {
       '" data-drop="card" data-index="' + index + '" data-socket="' + i + '">' +
       '<button type="button" class="slot-button" data-action="slot" data-value="' + index + ',' + i +
       '" title="' + slotLabel(rule) + '" aria-label="' + slotLabel(rule) +
-      (countdown ? ', ' + label + ' remaining' : '') + (dice.length ? ', ' + dice.length + ' committed' : '') + '"' +
+      (countdown ? ', ' + remaining + ' remaining' : '') + (dice.length ? ', ' + dice.length + ' committed' : '') + '"' +
       disabled(filled || stunned || !game.canUse(hand) || !!pending) + '>' + label + '</button>' +
       (dice.length ? '<span class="socket-dice" data-count="' + (kept.length + Number(extra > 0)) + '">' +
         kept.map(die => dieFace(die,true)).join('') +

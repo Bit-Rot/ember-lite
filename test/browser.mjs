@@ -421,6 +421,7 @@ try {
     assert.equal(await hidden.getAttribute('aria-label'),'Blind die');
     assert.equal(await hidden.locator('i').count(),0);
     const slot = action(page,'slot',index + ',0');
+    assert.equal(await slot.innerText(),'(10)');
     const size = await slot.boundingBox();
     assert.ok(size.width >= (width < 600 ? 43 : 50));
     if (width === 1280) {
@@ -436,13 +437,14 @@ try {
     const committed = boulder.locator('[data-locked-die="' + blindId + '"]');
     assert.equal(await hidden.count(),0);
     assert.match(await committed.getAttribute('aria-label'),/^Die [1-6], committed$/);
-    const remaining = Number(await slot.innerText());
-    assert.ok(remaining >= 4 && remaining <= 9);
-    assert.match(await slot.getAttribute('aria-label'),/remaining, 1 committed$/);
+    const face = Number((await committed.getAttribute('aria-label')).match(/\d/)[0]);
+    const remaining = 10 - face;
+    assert.equal(await slot.innerText(),'(' + remaining + ')');
+    assert.equal(await slot.getAttribute('aria-label'),'Countdown 10, ' + remaining + ' remaining, 1 committed');
     assert.equal(await action(page,'play',String(index)).isEnabled(),false);
     await activate(page,action(page,'end-turn'));
     assert.equal(await committed.count(),1);
-    assert.equal(Number(await slot.innerText()),remaining);
+    assert.equal(await slot.innerText(),'(' + remaining + ')');
     await noHorizontalOverflow(page);
     await capture(page,'blind-countdown-' + width);
     await activate(page,action(page,'inspect','statuses'));
@@ -565,6 +567,7 @@ try {
     const card = page.locator('[data-hand]').filter({has:page.getByText(cards[key].name,{exact:true})});
     const index = await card.getAttribute('data-hand');
     const slot = action(page,'slot',index + ',0');
+    assert.equal(await slot.innerText(),key === 'whirlwind' ? '6 ×' : '6');
     const loose = page.locator('.dice-tray').getByRole('button',{name:'Die 6',exact:true}).first();
     const firstId = await loose.getAttribute('data-die');
     if (width === 1280) {
@@ -694,7 +697,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed combat portraits, enemy intents, combat reward claims and upgrade previews, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, card upgrade previews, both Bump versions, Sundering Strike, cross-turn locked dice, and both full campaigns.');
+  console.log('Chromium passed combat portraits, enemy intents, combat reward claims and upgrade previews, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, countdown labels, Blind drag and touch, Stunned touch, card upgrade previews, both Bump versions, Sundering Strike, cross-turn locked dice, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));
