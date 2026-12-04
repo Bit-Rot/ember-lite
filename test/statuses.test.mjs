@@ -74,31 +74,29 @@ test('card Burn and die Burn trigger on use, and a stun payment spends only the 
   assert.equal(game.findDie(payment.id),null);
   const attack = game.addDie(4,['dieBurn']);
   assert.ok(game.placeDie(attack.id,index,0));
-  assert.ok(game.returnDie(attack.id));
-  assert.equal(game.hp,46);
-  assert.ok(game.placeDie(attack.id,index,0));
+  assert.equal(game.hp,44);
+  assert.equal(game.reroll(attack.id),false);
   assert.ok(game.play(index));
   assert.equal(game.hp,42);
   assert.equal(enemy.hp,246);
 });
 
-test('Blind hides matching validity until both dice are committed, and Ghost exhaust overrides Exert', () => {
+test('Blind fails immediately on a mismatched commit, spending the card and its locked dice', () => {
   const {game,battle,index,card,enemy} = setup('sine-wave');
   const first = game.addDie(2);
   const blind = game.addDie(6,['blind','ghost','dieBurn']);
   assert.ok(game.placeDie(first.id,index,0));
+  assert.ok(game.canPlace(blind.id,index,1));
   assert.ok(game.placeDie(blind.id,index,1));
-  assert.ok(game.returnDie(blind.id));
-  assert.equal(game.hp,48);
-  assert.ok(game.placeDie(blind.id,index,1));
-  assert.ok(game.play(index));
   assert.equal(game.hp,46);
   assert.equal(enemy.hp,250);
   assert.match(battle.line,/Blind/);
   assert.equal(game.findDie(blind.id),null);
   assert.equal(game.findDie(first.id),null);
-  assert.equal(battle.exhaust[0],card);
-  assert.equal(battle.waiting.size,0);
+  assert.ok(battle.ghostCards.has(card.id));
+  assert.equal(battle.exhaust.length,0);
+  assert.equal(game.play(index),false);
+
   const match = setup('sine-wave');
   assert.ok(match.game.placeDie(match.game.addDie(4,['blind']).id,match.index,0));
   assert.ok(match.game.placeDie(match.game.addDie(4).id,match.index,1));
@@ -107,34 +105,48 @@ test('Blind hides matching validity until both dice are committed, and Ghost exh
   assert.ok(match.battle.waiting.has(match.index));
 });
 
-test('masked countdowns commit without exposing pips and banking triggers Burn and Ghost', () => {
-  const first = setup('boulder',['chemical']);
-  const {game,index,card,battle} = first;
+test('countdown commitment reveals Blind progress and marks Ghost across turns', () => {
+  const {game,index,card,battle,enemy} = setup('boulder',['chemical']);
   assert.ok(game.placeDie(game.addDie(1,['blind']).id,index,0));
-  assert.equal(game.remaining(card),null);
-  assert.ok(game.play(index));
-  assert.equal(card.charge,3);
   assert.equal(game.remaining(card),7);
-  assert.equal(battle.hand[index],card);
+  assert.equal(game.play(index),false);
   assert.ok(game.placeDie(game.addDie(4,['dieBurn','ghost']).id,index,0));
+  assert.equal(game.hp,46);
   game.endTurn();
   assert.equal(game.hp,42);
+  assert.equal(battle.exhaust.length,0);
+  assert.equal(game.remaining(card),1);
+  assert.equal(card.sockets[0].length,2);
+  assert.ok(game.placeDie(game.addDie(2).id,index,0));
+  assert.ok(game.play(index));
   assert.equal(battle.exhaust[0],card);
-  assert.equal(first.enemy.hp,250);
-
-  const reusable = setup('pea-shooter');
-  assert.ok(reusable.game.placeDie(reusable.game.addDie(6,['ghost']).id,reusable.index,0));
-  assert.ok(reusable.game.play(reusable.index));
-  assert.equal(reusable.enemy.hp,248);
-  assert.equal(reusable.battle.exhaust[0],reusable.card);
-  assert.equal(reusable.battle.hand[reusable.index],null);
+  assert.equal(enemy.hp,244);
 });
 
-test('reroll preserves non-Frozen effects and carrying preserves all unspent pips with no old statuses', () => {
+test('Ghost marks one card copy through discard and redraw and exhausts it on cast', () => {
+  const {game,battle,index,card} = setup('strike',[],['strike','reset']);
+  game.rng = () => .999;
+  const ghost = game.addDie(6,['ghost']);
+  assert.ok(game.placeDie(ghost.id,index,0));
+  const reset = battle.hand.findIndex(hand => hand?.key === 'reset');
+  assert.ok(game.placeDie(game.addDie(2).id,reset,0));
+  assert.ok(game.play(reset));
+  assert.ok(game.toggleDiscard(index));
+  assert.ok(game.confirmDiscard());
+  assert.equal(game.findDie(ghost.id),null);
+  assert.equal(battle.exhaust.length,0);
+  const redrawn = battle.hand.findIndex(hand => hand?.id === card.id);
+  assert.notEqual(redrawn,-1);
+  assert.notEqual(battle.hand[redrawn],card);
+  assert.ok(game.placeDie(game.addDie(3).id,redrawn,0));
+  assert.ok(game.play(redrawn));
+  assert.deepEqual(battle.exhaust.map(hand => hand.id),[card.id]);
+});
+
+test('reroll preserves non-Frozen effects and the satchel carries only loose dice', () => {
   const {game,battle,index} = setup('strike',['reserve']);
   battle.dice = [];
   const frozen = game.addDie(1,['frozen','dieBurn','ghost']);
-  assert.ok(game.placeDie(frozen.id,index,0));
   game.rng = () => .9;
   const rerolled = game.reroll(frozen.id);
   assert.equal(rerolled.value,6);
@@ -142,8 +154,10 @@ test('reroll preserves non-Frozen effects and carrying preserves all unspent pip
   assert.equal(game.hp,48);
   const blind = game.addDie(4,['blind']);
   assert.ok(game.placeDie(blind.id,index,0));
+  assert.equal(game.reroll(blind.id),false);
   game.addDie(3);
   game.endTurn();
-  assert.deepEqual(battle.dice.slice(3).map(die => [die.value,die.statuses]),[[6,[]],[3,[]],[4,[]]]);
+  assert.deepEqual(battle.dice.slice(3).map(die => [die.value,die.statuses]),[[6,[]],[3,[]]]);
+  assert.equal(battle.hand[index].sockets[0][0],blind);
   assert.equal(game.hp,44);
 });

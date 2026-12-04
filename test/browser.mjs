@@ -178,7 +178,9 @@ async function checkGallery(width,height) {
   await checkGalleryPool(dialog,'warrior');
   const strike = dialog.locator('[data-card-key="strike"]');
   const ram = dialog.locator('[data-card-key="battering-ram"]');
+  const whirlwind = dialog.locator('[data-card-key="whirlwind"]');
   assert.match(await strike.locator('.card-text').innerText(),/equal to the die’s value\./);
+  assert.match(await whirlwind.locator('.card-text').innerText(),/Deal X damage to ALL enemies.*6 damage/s);
   assert.deepEqual(await ram.locator('.preview-slots .sr-only').allTextContents(),['Matching die','Matching die']);
   assert.equal(await ram.locator('img').evaluate(node => node.decode().then(() => node.naturalWidth > 0)),true);
 
@@ -193,6 +195,7 @@ async function checkGallery(width,height) {
   }
   assert.equal(await toggle.isChecked(),true);
   assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
+  assert.match(await whirlwind.locator('.card-text').innerText(),/Deal X damage to ALL enemies.*7 damage/s);
   assert.deepEqual(await ram.locator('.preview-slots .sr-only').allTextContents(),['Even die']);
   assert.equal(await ram.locator('sup').innerText(),'+');
   assert.equal(await dialog.locator('[data-card-key="battle-axe"] sup').count(),0);
@@ -334,9 +337,9 @@ try {
   }
 
   for (const [width,height] of [[1280,720],[390,844]]) {
-    const page = await open('browser-boulder-17',width,height);
-    await buyCard(page,'1,0','2,0','boulder');
-    await activate(page,action(page,'explore','2,-1'));
+    const page = await open('archetype-check-1805',width,height);
+    await buyCard(page,'1,-1','1,-2','boulder');
+    await activate(page,action(page,'explore','1,0'));
     for (let turn = 0; turn < 2; turn++) await activate(page,action(page,'end-turn'));
     assert.ok(await page.locator('.intent .effect-blind').count());
     await activate(page,action(page,'end-turn'));
@@ -359,26 +362,23 @@ try {
       await hidden.tap();
       await slot.tap();
     }
-    assert.equal(await slot.innerText(),'?');
-    if (width === 1280) {
-      await hidden.press('Enter');
-      await hidden.press('Enter');
-      assert.equal(await page.locator('.dice-tray [data-die="' + blindId + '"]').count(),1);
-      assert.match(await slot.getAttribute('aria-label'),/remaining$/);
-      await hidden.press('Enter');
-      await slot.press('Enter');
-      assert.equal(await slot.innerText(),'?');
-    }
-    assert.match(await slot.getAttribute('aria-label'),/contains Blind dice$/);
-    assert.ok(await action(page,'play',String(index)).isEnabled());
+    const committed = boulder.locator('[data-locked-die="' + blindId + '"]');
+    assert.equal(await hidden.count(),0);
+    assert.match(await committed.getAttribute('aria-label'),/^Die [1-6], committed$/);
+    const remaining = Number(await slot.innerText());
+    assert.ok(remaining >= 4 && remaining <= 9);
+    assert.match(await slot.getAttribute('aria-label'),/remaining, 1 committed$/);
+    assert.equal(await action(page,'play',String(index)).isEnabled(),false);
+    await activate(page,action(page,'end-turn'));
+    assert.equal(await committed.count(),1);
+    assert.equal(Number(await slot.innerText()),remaining);
     await noHorizontalOverflow(page);
     await capture(page,'blind-countdown-' + width);
     await activate(page,action(page,'inspect','statuses'));
     assert.equal(await page.locator('.status-guide:not(.power-guide) dt').count(),7);
     assert.match(await page.locator('.status-guide .effect-blind').innerText(),/Pips are hidden/);
     await activate(page,action(page,'close-inspect'));
-    await activate(page,action(page,'play',String(index)));
-    assert.equal(await hidden.count(),0);
+    assert.equal(await committed.count(),1);
     if (width === 1280) {
       const menu = page.locator('#run-menu summary');
       const reset = page.getByRole('button',{name:'Reset run'});
@@ -424,17 +424,18 @@ try {
     await phone.close();
   }
 
-  // Buy Sine Wave and reach a camp before a fight with two 2s on its second turn.
+  // Buy Sine Wave and reach a camp before a fight with two 2s on turn three.
   for (const [up,width,height] of [[false,1280,720],[true,390,844]]) {
-    const page = await open('browser-sine-wave-112',width,height,'warrior');
+    const page = await open('archetype-check-853',width,height,'warrior');
     const click = (key,value) => activate(page,action(page,key,value));
-    await buyCard(page,'0,-1','-1,-1','sine-wave');
-    await click('explore','-2,-1');
+    await buyCard(page,'1,0','1,1','sine-wave');
+    await click('explore','2,0');
     await click('camp',up ? 'upgrade' : 'rest');
     if (up) {
       await activate(page,page.getByRole('button',{name:/Sine Wave/}));
     }
-    await click('explore','1,0');
+    await click('explore','-1,1');
+    await click('end-turn');
     await click('end-turn');
     const wave = page.locator('[data-hand]').filter({has:page.locator('.card-name').getByText('Sine Wave',{exact:false})});
     const slot = await wave.getAttribute('data-hand');
@@ -446,7 +447,57 @@ try {
     }
     await click('play',slot);
     const pips = await page.locator('.dice-tray .die').evaluateAll(dice => dice.map(die => die.querySelectorAll('i').length));
-    assert.deepEqual(pips,up ? [5,3,3] : [5,3,1]);
+    assert.deepEqual(pips,up ? [1,3,3] : [1,3,1]);
+    await page.close();
+  }
+
+  for (const config of [
+    {seed:'archetype-check-84',character:'knight',key:'whirlwind',event:'0,-1',shop:'-1,-1',fight:'1,0',width:1280,height:720},
+    {seed:'archetype-check-2326',character:'warrior',key:'anvil-drop',event:'1,0',shop:'2,-1',fight:'3,-2',width:390,height:844},
+  ]) {
+    const {seed,character,key,event,shop,fight,width,height} = config;
+    const page = await open(seed,width,height,character);
+    await buyCard(page,event,shop,key);
+    await activate(page,action(page,'explore',fight));
+    const card = page.locator('[data-hand]').filter({has:page.getByText(cards[key].name,{exact:true})});
+    const index = await card.getAttribute('data-hand');
+    const slot = action(page,'slot',index + ',0');
+    const loose = page.locator('.dice-tray').getByRole('button',{name:'Die 6',exact:true}).first();
+    const firstId = await loose.getAttribute('data-die');
+    if (width === 1280) {
+      await loose.press('Enter');
+      await slot.press('Enter');
+    } else {
+      await loose.tap();
+      await slot.tap();
+    }
+    assert.equal(await die(page,firstId).count(),0);
+    const locked = card.locator('[data-locked-die="' + firstId + '"]');
+    assert.equal(await locked.count(),1);
+    await activate(page,action(page,'end-turn'));
+    assert.equal(await locked.count(),1);
+    const roll = action(page,'reroll');
+    const originalCharges = await roll.innerText();
+    if (width === 1280) {
+      await drag(page,locked,roll);
+      assert.equal(await page.locator('.die-ghost').count(),0);
+      assert.match(await card.locator('.card-text').innerText(),/Deal 6 damage to ALL enemies/);
+    } else {
+      const rect = await locked.boundingBox();
+      await page.touchscreen.tap(rect.x + rect.width/2,rect.y + rect.height/2);
+      await roll.tap();
+      assert.equal(await action(page,'play',index).isEnabled(),false);
+    }
+    assert.equal(await roll.innerText(),originalCharges);
+    assert.equal(await locked.count(),1);
+    await activate(page,loose);
+    await activate(page,action(page,'slot',index + ',' + (key === 'whirlwind' ? '0' : '1')));
+    assert.equal(await card.locator('[data-locked-die]').count(),2);
+    if (key === 'whirlwind') assert.match(await card.locator('.card-text').innerText(),/Deal 12 damage to ALL enemies/);
+    await noHorizontalOverflow(page);
+    await capture(page,'locked-' + key + '-' + width);
+    await activate(page,action(page,'play',index));
+    assert.equal(await locked.count(),0);
     await page.close();
   }
 
@@ -486,7 +537,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Sine Wave versions, and both full campaigns.');
+  console.log('Chromium passed the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Sine Wave versions, cross-turn locked dice, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

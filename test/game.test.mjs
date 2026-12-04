@@ -42,7 +42,7 @@ test('runs open on the map with the starter deck and deal six slots in the first
   assert.equal(game.battle.rerolls,1);
 });
 
-test('face validation, removable matching dice, and replacement without end-turn discard', () => {
+test('matching sockets keep their committed die through End Turn', () => {
   for (const [rule, yes, no] of [['O',3,2],['E',4,3],['4+',4,3],['3-',3,4],['6',6,5]]) {
     assert.equal(accepts(rule,yes),true);
     assert.equal(accepts(rule,no),false);
@@ -50,26 +50,29 @@ test('face validation, removable matching dice, and replacement without end-turn
   const game = run();
   game.startBattle('sludge');
   const angry = equip(game,'angry',true);
-  const [first, second, mismatch] = dice(game,2,2,3);
+  const [first, mismatch] = dice(game,2,3);
   assert.equal(game.placeDie(first.id,0,0),true);
   assert.equal(game.placeDie(mismatch.id,0,1),false);
   assert.equal(game.ready(angry),false);
+  assert.equal(game.placeDie(first.id,1,0),false);
+  assert.equal(game.reroll(first.id),false);
+  game.endTurn();
+  assert.equal(game.battle.hand[0],angry);
+  assert.equal(angry.sockets[0][0],first);
+  assert.ok(!game.battle.dice.includes(first));
+  const [second] = dice(game,2);
   assert.equal(game.placeDie(second.id,0,1),true);
-  assert.equal(game.returnDie(first.id),true);
-  assert.equal(game.ready(angry),false);
-  assert.equal(game.placeDie(first.id,0,0),true);
   assert.equal(game.play(0),true);
   assert.notEqual(game.battle.hand[0].id,angry.id);
-  assert.equal(game.battle.dice.length,1);
+  assert.equal(game.battle.dice.length,0);
   assert.equal(game.battle.exhaust[0].id,angry.id);
   const after = game.battle.hand.map(card => card.id);
   game.endTurn();
   assert.deepEqual(game.battle.hand.map(card => card.id),after);
   assert.equal(game.battle.strength,3);
-  assert.equal(game.battle.weak,1);
 });
 
-test('countdown banks across turns, allows detaching and accounts for Chemical X', () => {
+test('countdown advances on commitment and keeps the die across turns with Chemical X', () => {
   const game = run();
   game.addRelic('chemical');
   game.startBattle('sludge');
@@ -77,12 +80,9 @@ test('countdown banks across turns, allows detaching and accounts for Chemical X
   const [die] = dice(game,4);
   game.placeDie(die.id,0,0);
   assert.equal(game.remaining(boulder),4);
-  game.returnDie(die.id);
-  assert.equal(game.remaining(boulder),10);
-  game.placeDie(die.id,0,0);
   game.endTurn();
-  assert.equal(boulder.charge,6);
-  assert.equal(boulder.sockets[0].length,0);
+  assert.equal(game.remaining(boulder),4);
+  assert.deepEqual(boulder.sockets[0],[die]);
   const [overflow] = dice(game,5);
   game.placeDie(overflow.id,0,0);
   assert.equal(game.ready(boulder),true);
@@ -92,7 +92,7 @@ test('countdown banks across turns, allows detaching and accounts for Chemical X
   assert.equal(game.battle.enemies[0].vulnerable,1);
 });
 
-test('split preserves positive pip totals and reroll of a slotted die spends its use', () => {
+test('split preserves positive pip totals and only loose dice can be rerolled', () => {
   const game = run();
   game.startBattle('sludge');
   equip(game,'splitter',true);
@@ -105,27 +105,29 @@ test('split preserves positive pip totals and reroll of a slotted die spends its
   assert.equal(game.battle.rerolls,2);
   game.placeDie(one.id,1,0);
   game.battle.powers.calculus = 1;
-  assert.ok(game.reroll(one.id));
+  assert.equal(game.reroll(one.id),false);
+  assert.equal(game.battle.rerolls,2);
+  assert.ok(game.reroll(game.battle.dice[0].id));
   assert.equal(game.battle.rerolls,1);
   assert.equal(game.battle.tempStrength,1);
-  assert.equal(game.battle.hand[1].sockets[0].length,0);
+  assert.deepEqual(game.battle.hand[1].sockets[0],[one]);
 });
 
-test('Reset holds turn resolution until the selected card discards and returns its dice', () => {
+test('Reset waits for selection, then discards the card with its committed dice', () => {
   const game = run();
   game.startBattle('sludge');
   equip(game,'reset');
   const victim = equip(game,'defend',false,1);
-  const [cost, returned] = dice(game,2,3);
+  const [cost, committed] = dice(game,2,3);
   game.placeDie(cost.id,0,0);
-  game.placeDie(returned.id,1,0);
+  game.placeDie(committed.id,1,0);
   game.play(0);
   assert.equal(game.endTurn(),false);
   assert.equal(game.confirmDiscard(),false);
   assert.equal(game.toggleDiscard(1),true);
   assert.equal(game.confirmDiscard(),true);
   assert.equal(game.battle.pending,null);
-  assert.ok(game.battle.dice.includes(returned));
+  assert.equal(game.findDie(committed.id),null);
   assert.notEqual(game.battle.hand[1].id,victim.id);
 });
 
@@ -173,9 +175,12 @@ function warriorBattle(...specs) {
 }
 
 function cast(game, index, ...faces) {
-  for (const [socket,die] of dice(game,...faces).entries()) {
+  let socket = 0;
+  for (const die of dice(game,...faces)) {
     const hand = game.battle.hand[index];
-    assert.equal(game.placeDie(die.id,index,countdownTarget(hand) ? 0 : socket),true,cards[hand.key].name);
+    const countdown = countdownTarget(hand,socket);
+    assert.equal(game.placeDie(die.id,index,socket),true,cards[hand.key].name);
+    if (!countdown || game.remaining(hand,socket) === 0) socket++;
   }
   assert.equal(game.play(index),true);
 }
@@ -184,13 +189,13 @@ test('Warrior starters, rewards, shops, events and transforms use their own pool
   const game = new Game(seededRandom('warrior-pool'),'warrior');
   assert.equal(game.phase,'map');
   assert.deepEqual(game.deck.map(card => card.key),[...Array(5).fill('strike'),...Array(5).fill('defend')]);
-  assert.deepEqual(Object.values(game.pool).map(tier => tier.length),[13,16,7]);
-  assert.equal(new Set(warriorKeys).size,36);
+  assert.deepEqual(Object.values(game.pool).map(tier => tier.length),[19,22,14]);
+  assert.equal(new Set(warriorKeys).size,55);
   for (const key of ['boomerang','boxing-gloves','sword','target-shield']) {
     assert.ok(!warriorKeys.includes(key));
   }
   const knightOffers = Object.values(characters.knight.pool).flat();
-  assert.ok(knightOffers.every(key => !warriorKeys.includes(key)));
+  assert.deepEqual(knightOffers.filter(key => warriorKeys.includes(key)).sort(),['dash','hammer','quick','shields','whirlwind']);
   const inPool = keys => assert.ok(keys.every(key => warriorKeys.includes(key)));
   for (const source of ['normal','elite','event']) {
     inPool(game.reward(source));
@@ -216,13 +221,16 @@ test('all kept Warrior cards and upgrades resolve a gameplay effect', () => {
       game.hp = 20;
       if (key === 'polar-star' && !up) battle.turn = 2;
       battle.rodCharge.set(hand.id,4);
-      const target = countdownTarget(hand);
-      const faces = target ? Array(Math.ceil(target/6)).fill(6) :
-        slotRules(hand).map(rule => [1,4,3,2,5,6].find(value => accepts(rule,value)));
+      battle.ratchetCharge.set(hand.id,4);
+      const faces = slotRules(hand).flatMap((rule,index) => {
+        const target = countdownTarget(hand,index);
+        return target ? Array(Math.ceil(target/6)).fill(6) : [[1,4,3,2,5,6].find(value => accepts(rule,value))];
+      });
       dice(game);
       const state = () => [
         game.hp, enemy.hp, enemy.poison, battle.block, battle.dice.length,
         battle.fury, battle.reduce, battle.survive, battle.rodCharge.get(hand.id),
+        battle.rerolls,battle.plating,...Object.values(battle.powers),
       ];
       const before = state();
       cast(game,0,...faces);
@@ -412,4 +420,153 @@ test('Half Moon Charm refills its slot immediately with either version', () => {
     assert.ok(battle.hand[index]);
     assert.notEqual(battle.hand[index],charm);
   }
+});
+
+test('Whirlwind can be upgraded at a campfire in either character’s pool', () => {
+  for (const character of Object.keys(characters)) {
+    const game = new Game(seededRandom('whirlwind-upgrade'),character);
+    const wave = game.makeCard('whirlwind');
+    game.deck = [wave];
+    game.phase = 'camp';
+    assert.ok(game.camp(false));
+    assert.ok(game.choose(wave.id));
+    game.startBattle('sludge');
+    const hand = game.battle.hand[0];
+    assert.ok(game.placeDie(game.addDie(6).id,0,0));
+    assert.equal(game.whirlwindDamage(hand),7);
+  }
+});
+
+test('Anvil Drop uses sixes committed on different turns and Whirlwind stacks one hit per enemy', () => {
+  for (const up of [false,true]) {
+    const {game,battle,enemy} = warriorBattle(['anvil-drop',up],['whirlwind',up]);
+    const other = game.makeEnemy('sludge',1);
+    other.hp = 100;
+    other.maxHp = 100;
+    battle.enemies.push(other);
+    const anvil = battle.hand.findIndex(hand => hand?.key === 'anvil-drop');
+    const wave = battle.hand.findIndex(hand => hand?.key === 'whirlwind');
+    const [first,stack,wrong] = dice(game,6,6,5);
+    assert.ok(game.placeDie(first.id,anvil,0));
+    assert.ok(game.placeDie(stack.id,wave,0));
+    assert.equal(game.placeDie(wrong.id,wave,0),false);
+    assert.equal(game.reroll(first.id),false);
+    assert.equal(game.play(anvil),false);
+    assert.equal(game.whirlwindDamage(battle.hand[wave]),up ? 7 : 6);
+    game.endTurn();
+    assert.equal(battle.hand[anvil].sockets[0][0],first);
+    assert.equal(battle.hand[wave].sockets[0][0],stack);
+    const [last,second,third] = dice(game,6,6,6);
+    assert.ok(game.placeDie(last.id,anvil,1));
+    assert.ok(game.placeDie(second.id,wave,0));
+    assert.ok(game.placeDie(third.id,wave,0));
+    battle.weak = 0;
+    assert.ok(game.play(anvil));
+    assert.equal(enemy.hp,up ? 60 : 68);
+    assert.equal(battle.block,6);
+    battle.strength = 2;
+    assert.equal(game.whirlwindDamage(battle.hand[wave]),up ? 21 : 18);
+    assert.ok(game.play(wave));
+    assert.equal(other.hp,up ? 77 : 80);
+    assert.equal(enemy.hp,up ? 37 : 48);
+  }
+});
+
+test('reroll payoffs distinguish spending a reroll from generating a new die', () => {
+  for (const up of [false,true]) {
+    const {game,battle,enemy} = warriorBattle(['flint-wheel',up],['ratchet-guard',up],
+      ['loaded-forge',up],['slingshot',up],['furnace-guard',up]);
+    const index = key => battle.hand.findIndex(hand => hand?.key === key);
+    cast(game,index('ratchet-guard'));
+    const ratchet = battle.hand[index('ratchet-guard')];
+    assert.equal(battle.block,0);
+    cast(game,index('flint-wheel'),2,2);
+    cast(game,index('loaded-forge'),6);
+    assert.equal(battle.rerolls,1);
+    cast(game,index('slingshot'),up ? 2 : 1);
+    assert.equal(enemy.hp,99);
+    assert.equal(game.ratchetBlock(ratchet),0);
+    assert.equal(battle.dice.length,1);
+    assert.ok(game.reroll(battle.dice[0].id));
+    assert.equal(enemy.hp,up ? 96 : 97);
+    assert.equal(game.ratchetBlock(ratchet),up ? 2 : 1);
+    cast(game,index('ratchet-guard'));
+    assert.equal(battle.block,up ? 2 : 1);
+    assert.equal(game.ratchetBlock(ratchet),0);
+    cast(game,index('furnace-guard'),6);
+    assert.equal(battle.block,up ? 17 : 13);
+    assert.equal(battle.rerolls,up ? 2 : 1);
+    assert.ok(battle.exhaust.some(card => card.key === 'loaded-forge'));
+    assert.ok(battle.exhaust.some(card => card.key === 'flint-wheel'));
+  }
+});
+
+test('Echo Gear can advance the second Siege Engine socket and Watchtower pays once per countdown', () => {
+  for (const up of [false,true]) {
+    const {game,battle,enemy} = warriorBattle(['echo-gear',up],['watchtower',up],['spillover',up],['siege-engine',up]);
+    const index = key => battle.hand.findIndex(hand => hand?.key === key);
+    cast(game,index('watchtower'),4,6);
+    cast(game,index('spillover'),...(up ? [6] : [4,6]));
+    cast(game,index('echo-gear'),...(up ? [6,6] : [6,6,6]));
+    const priorBlock = battle.block;
+    const siege = battle.hand[index('siege-engine')];
+    assert.ok(game.placeDie(game.addDie(6).id,index('siege-engine'),0));
+    assert.equal(game.remaining(siege,0),up ? 0 : 2);
+    assert.equal(game.remaining(siege,1),up ? 0 : 2);
+    assert.equal(game.ready(siege),up);
+    if (!up) assert.ok(game.placeDie(game.addDie(6).id,index('siege-engine'),0));
+    assert.equal(battle.block,priorBlock + (up ? 8 : 6));
+    assert.equal(enemy.hp,up ? 100 : 96);
+    assert.ok(game.play(index('siege-engine')));
+    assert.equal(enemy.hp,up ? 88 : 84);
+    assert.equal(battle.block,priorBlock + (up ? 20 : 18));
+  }
+});
+
+test('Spillover uses effective countdown pips with Chemical X and damages every enemy', () => {
+  const {game,battle,enemy} = warriorBattle(['spillover',true],['boulder']);
+  const other = game.makeEnemy('sludge',1);
+  other.hp = 100;
+  other.maxHp = 100;
+  battle.enemies.push(other);
+  game.addRelic('chemical');
+  const index = key => battle.hand.findIndex(hand => hand?.key === key);
+  cast(game,index('spillover'),4);
+  assert.ok(game.placeDie(game.addDie(6).id,index('boulder'),0));
+  assert.ok(game.placeDie(game.addDie(6).id,index('boulder'),0));
+  assert.equal(enemy.hp,94);
+  assert.equal(other.hp,94);
+});
+
+test('Block payoffs debit exact Block, capture the block removed by a hit and keep free Cut on Exert', () => {
+  const {game,battle,enemy} = warriorBattle(['iron-charge',true],['guarded-cut',true],['shieldbreaker',true],
+    ['shield-bash',true],['brace',true],['shields',true]);
+  const index = key => battle.hand.findIndex(hand => hand?.key === key);
+  battle.block = 7;
+  assert.equal(game.play(index('iron-charge')),false);
+  assert.ok(game.placeDie(game.addDie(3).id,index('iron-charge'),0));
+  battle.powers.watchtower = 4;
+  assert.ok(game.play(index('iron-charge')));
+  assert.equal(enemy.hp,85);
+  assert.equal(battle.block,6);
+  cast(game,index('brace'),2);
+  cast(game,index('shield-bash'),1);
+  assert.equal(enemy.hp,73);
+  assert.equal(battle.block,12);
+  const cut = index('guarded-cut');
+  assert.ok(game.play(cut));
+  assert.equal(enemy.hp,66);
+  assert.equal(battle.block,12);
+  assert.ok(battle.waiting.has(cut));
+  assert.equal(game.play(cut),false);
+  enemy.powers.skittish = 3;
+  enemy.attacked = false;
+  enemy.block = 5;
+  cast(game,index('shieldbreaker'),1);
+  assert.equal(enemy.block,3);
+  assert.equal(enemy.hp,61);
+  assert.equal(battle.block,17);
+  cast(game,index('shields'),2);
+  game.endTurn();
+  assert.ok(battle.block > 0);
 });

@@ -1,15 +1,18 @@
 import {cards} from '../content.mjs';
 import {explorationDistance, frontier} from '../campaign-map.mjs';
-import {Game, canUpgrade, countdownTarget, enemyIntent, seededRandom, slotRules} from '../game.mjs';
+import {Game, canUpgrade, countdownCost, enemyIntent, seededRandom, slotRules, stackableFace} from '../game.mjs';
 
 const priorities = {
-  whirlwind:22,jab:17,uppercut:14,hammer:12,balanced:12,quick:11,sand:10,
+  whirlwind:13,jab:17,uppercut:14,hammer:12,balanced:12,quick:11,sand:10,
   splitter:7,dash:6,increment:5,lucky:5,rapid:5,boulder:4,immolate:4,
   angry:17,calculus:8,shields:8,impervious:8,reset:2,
-  broadsword:21,'battle-axe':19,slingshot:19,'lightning-rod':17,scissors:18,
+  broadsword:21,'battle-axe':19,slingshot:9,'lightning-rod':17,scissors:18,
   'battering-ram':16,'half-moon-charm':12,'midnight-charm':20,'crystal-sword':19,
   'rusty-sword':14,'copper-shield':14,'thick-skin':13,'juggling-ball':16,
-  quarterstaff:15,'iron-shield':9,claw:16,'toxic-ooze':17,'nail-bat':0,
+  'anvil-drop':14, 'flint-wheel':15, 'furnace-guard':13,
+  'loaded-forge':16, 'ratchet-guard':15, 'siege-engine':13, 'iron-charge':15,
+  'guarded-cut':15, watchtower:15, 'echo-gear':13, spillover:13, shieldbreaker:15,
+  brace:15, 'layered-plate':19, quarterstaff:15,'iron-shield':9,claw:16,'toxic-ooze':17,'nail-bat':0,
 };
 
 function preferred(keys) {
@@ -23,22 +26,38 @@ function plansFor(game, card, index) {
   const {battle} = game;
   const dice = battle.dice.slice(0,8);
   const rules = slotRules(card);
-  const goal = countdownTarget(card);
-  if (goal) {
-    const left = game.remaining(card,true);
-    const chosen = [...dice].sort((a,b) => estimate(b) - estimate(a));
-    let remaining = left;
+  if (game.freeCast(card)) return [{index,card,slots:[]}];
+  if (rules.some(countdownCost)) {
+    const remaining = rules.map((_,slot) => game.remaining(card,slot));
+    const available = [...dice].sort((a,b) => estimate(b) - estimate(a));
     const slots = [];
-    for (const die of chosen) {
-      if (remaining <= 0) break;
-      slots.push([die,0]);
-      remaining -= game.chargeOf(die) - die.value + estimate(die);
+    for (const [slot,cost] of remaining.entries()) {
+      let left = cost;
+      while (left > 0 && available.length) {
+        const die = available.shift();
+        slots.push([die,slot]);
+        left -= game.chargeOf(die) - die.value + estimate(die);
+      }
+      remaining[slot] = Math.max(0,left);
     }
-    return slots.length || left === 0 ? [{index,card,slots,partial:remaining > 0 && !slots.some(([die]) => die.statuses.includes('blind'))}] : [];
+    const part = {index,card,slots,partial:remaining.some(Boolean)};
+    if (game.ready(card) && game.castBlockCost(card)) {
+      return [...(slots.length ? [part] : []),{index,card,slots:[],blockCost:game.castBlockCost(card)}];
+    }
+    return slots.length || !part.partial ? [part] : [];
+  }
+  if (rules.some(stackableFace)) {
+    const slots = dice.filter(die => !die.statuses.includes('blind') && game.canPlace(die.id,index,0))
+      .map(die => [die,0]);
+    return slots.length || game.ready(card) ? [{index,card,slots}] : [];
   }
   const result = [];
   function search(slot, assigned) {
     if (slot === rules.length) { result.push({index,card,slots:assigned}); return; }
+    if (card.sockets[slot].length) {
+      search(slot + 1,assigned);
+      return;
+    }
     for (const die of dice) {
       if (assigned.some(([used]) => used === die) || !game.canPlace(die.id,index,slot)) continue;
       if (rules[slot] === '**' && !die.statuses.includes('blind') && assigned.some(([other]) =>
@@ -47,20 +66,27 @@ function plansFor(game, card, index) {
     }
   }
   search(0,[]);
+  if (!result.length && rules.length > 1) {
+    for (const [slot] of rules.entries()) {
+      const die = dice.find(die => !die.statuses.includes('blind') && game.canPlace(die.id,index,slot));
+      if (die) result.push({index,card,slots:[[die,slot]],partial:true});
+    }
+  }
   return result;
 }
 
 function rate(game, plan) {
   const {battle} = game;
-  const {card,slots,partial} = plan;
-  const face = slots.length ? estimate(slots[0][0]) : 0;
+  const {card,slots,partial,blockCost = 0} = plan;
+  const committed = card.sockets[0]?.[0];
+  const face = committed?.value ?? (slots.length ? estimate(slots[0][0]) : 0);
   const blind = slots.filter(([die,slot]) => die.statuses.includes('blind') && !['*'].includes(slotRules(card)[slot])).length;
   const burn = slots.filter(([die]) => die.statuses.includes('dieBurn')).length;
-  const up = Number(card.up);
+  const up = Number(card.up && !card.dampened);
   const enemies = battle.enemies.filter(foe => foe.hp > 0);
   const target = enemies.find(foe => foe.id === battle.target);
   const incoming = enemies.reduce((sum,foe) => {
-    const move = enemyIntent(foe);
+    const move = enemyIntent(foe,battle);
     return sum + (move.damage ?? 0) * (move.times ?? 1);
   },0);
   const strength = battle.strength + battle.tempStrength;
@@ -74,13 +100,25 @@ function rate(game, plan) {
   if (partial) return .72 - 2 * burn;
   const values = {
     strike:() => hit(face+2*up), defend:() => shield(face+2*up), bash:() => hit(6+2*up)+2,
-    splitter:() => 5.5+face/4, hammer:() => hit(12+6*up), sand:() => 4.8+shield(2+2*up),
+    splitter:() => 5.5+face/4, hammer:() => hit(12+3*up), sand:() => 4.8+shield(2+2*up),
     balanced:() => hit(3+2*up)+shield(3+2*up), lucky:() => 4.1, uppercut:() => hit(1,3+up),
-    jab:() => hit(3+2*up)+Math.min(7,2.6*(battle.dice.length-1)), quick:() => hit(5)+1,
-    dash:() => shield(5)+.8, immolate:() => hit(5+2*up,1,true)-1.5, increment:() => 1.7+(face>=4 ? 1 : 0),
-    whirlwind:() => hit(3,face+up,true), reset:() => 4.1, rapid:() => hit(2+up,5),
+    jab:() => hit(3+2*up)+Math.min(7,2.6*(battle.dice.length-1)), quick:() => hit(6+2*up)+1,
+    dash:() => shield(6+2*up)+.8, immolate:() => hit(5+2*up,1,true)-1.5, increment:() => 1.7+(face>=4 ? 1 : 0),
+    whirlwind:() => hit(game.whirlwindDamage(card)+slots.length*(6+up),1,true), reset:() => 4.1, rapid:() => hit(2+up,5),
     boulder:() => hit(8+4*up)+2, angry:() => 9, shields:() => 2.5,
     impervious:() => shield(30+10*up), calculus:() => 5,
+    'anvil-drop':() => hit(32+8*up)+shield(6),
+    brace:() => shield(battle.block)+(battle.powers.shields ? battle.block*.6 : 0),
+    'echo-gear':() => 5 + battle.hand.filter(hand => hand?.sockets.length && slotRules(hand).some(countdownCost)).length*2,
+    'flint-wheel':() => 10 + up*3,
+    'furnace-guard':() => shield(12+3*up),
+    'guarded-cut':() => hit(5+2*up),
+    'iron-charge':() => hit(15)-Math.min(blockCost,incoming)*.78,
+    'layered-plate':() => 21,
+    'loaded-forge':() => 10 + 3*up,
+    'ratchet-guard':() => game.ratchetBlock(card) ? shield(game.ratchetBlock(card)) : 0,
+    shieldbreaker:() => hit(7+3*up)+shield(Math.min(target.block,7+3*up)),
+    'siege-engine':() => hit(12)+shield(12), spillover:() => 8, watchtower:() => 10,
     'battering-ram':() => hit(2*battle.block), 'battle-axe':() => hit(2*face),
     blight:() => target.poison * 2,
     broadsword:() => hit(face+2+up), buckler:() => shield(4), candle:() => -.5,
@@ -97,9 +135,9 @@ function rate(game, plan) {
     'pea-shooter':() => hit(2+2*up), 'polar-star':() => hit(2*face),
     quarterstaff:() => hit(face)+(face === 4 ? 5 : 0),
     'rusty-sword':() => hit(game.hp*2 < game.maxHp ? face*2 : face),
-    scissors:() => hit(face)+10, 'shield-bash':() => hit(battle.block),
+    scissors:() => hit(6+2*up)+10, 'shield-bash':() => hit(battle.block),
     'sine-wave':() => up ? 5 : 3, singularity:() => face === 1 ? -1 : .5,
-    slingshot:() => hit(6)+5, 'small-shield':() => shield(face+up),
+    slingshot:() => hit(1)+5, 'small-shield':() => shield(face+up),
     'snake-eye-charm':() => 7, 'spiked-shield':() => face % 2 ? shield(face) : hit(face),
     'thick-skin':() => shield(face)+Math.min(3,Math.max(0,incoming-battle.block)),
     'toxic-ooze':() => hit(face)+(face === 6 ? 4+up : 0),
@@ -168,11 +206,12 @@ export function playthrough(seed,character = 'knight',{aggressive = false} = {})
       if (best?.score > 0.45) {
         const {slots,index,partial} = best.plan;
         for (const [die,slot] of slots) {
-          if (!game.placeDie(die.id,index,slot)) break;
+          if (game.phase !== 'battle' || battle.hand[index] !== best.plan.card ||
+            !game.placeDie(die.id,index,slot)) break;
           click('die',die.id);
           click('slot',index + ',' + slot);
         }
-        if (!partial && game.ready(battle.hand[index])) {
+        if (!partial && game.phase === 'battle' && battle.hand[index] === best.plan.card && game.ready(battle.hand[index])) {
           if (!game.play(index)) throw new Error('Pilot attempted an invalid cast');
           click('play',index);
         }

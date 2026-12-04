@@ -1,6 +1,6 @@
 # Warrior card record
 
-The Warrior has 36 cards in the offer pool. The 41 removals below account for the rest of the base-game equipment catalog. Poison is the enemy-status exception.
+The Warrior has 55 cards in the offer pool. The catalog below records the existing equipment adaptations, followed by the Warrior archetype additions. The removal list records the earlier catalog cuts.
 
 ## Keep
 
@@ -165,14 +165,14 @@ The **Before** entry records the source description and its upgrade. The **After
 ### Scissors
 
 - **Before** `[6]` Deal damage equal to the die's value. Split the die into two dice totaling its value. **Upgrade** `[E]` Same effect.
-- **After** `[6]` Deal damage equal to the die’s value. Split the die into two dice totaling its value. **Exert.**
-- **After upgrade** `[E]` Deal damage equal to the die’s value. Split the die into two dice totaling its value. **Exert.**
+- **After** `[6]` Deal 6 damage. Split the die into two dice totaling 6. **Exert.**
+- **After upgrade** `[6]` Deal 8 damage. Split the die into two dice totaling 6. **Exert.**
 
 ### Shield Bash
 
 - **Before** `[**]` Deal damage equal to your current Shield. Keep your Shield. **Upgrade** `[E]` Same effect.
-- **After** `[**]` Deal damage equal to your current Block. Keep your Block.
-- **After upgrade** `[E]` Deal damage equal to your current Block. Keep your Block.
+- **After** `[E]` Deal damage equal to your current Block.
+- **After upgrade** `[*]` Deal damage equal to your current Block.
 
 ### Sine Wave
 
@@ -189,8 +189,8 @@ The **Before** entry records the source description and its upgrade. The **After
 ### Slingshot
 
 - **Before** `[1]` Deal 6 damage. Reroll the die. **Upgrade** `[2-]` Same effect.
-- **After** `[1]` Deal 6 damage. Reroll the die. **Exert.**
-- **After upgrade** `[2-]` Deal 6 damage. Reroll the die. **Exert.**
+- **After** `[1]` Deal 1 damage. Roll a die. **Exert.**
+- **After upgrade** `[2-]` Deal 1 damage. Roll a die. **Exert.**
 
 ### Small Shield
 
@@ -221,6 +221,29 @@ The **Before** entry records the source description and its upgrade. The **After
 - **Before** `[*]` Deal damage equal to the die's value. On a 6, apply 2 Poison. **Upgrade** Apply 3 Poison on a 6.
 - **After** `[*]` Deal damage equal to the die’s value. On a 6, apply 2 Poison.
 - **After upgrade** `[*]` Deal damage equal to the die’s value. On a 6, apply 3 Poison.
+
+## Archetype additions
+
+| Card | Base | Upgrade |
+| --- | --- | --- |
+| Anvil Drop | Two 6s. Deal 32 damage and gain 6 Block. | Deal 40 damage. |
+| Brace | Two evens. Double your Block. Exhaust. | One even. |
+| Echo Gear | Countdown 18. Committed countdown dice advance another random countdown by the die’s face for the rest of combat. Exhaust. | Countdown 12. |
+| Flint Wheel | Two matching dice. Rerolls deal 2 damage to the targeted enemy for the rest of combat. Exhaust. | Deal 3 damage per reroll. |
+| Furnace Guard | One 6. Gain 12 Block. | Gain 15 Block. |
+| Guarded Cut | 4 or higher. Deal 5 damage. Free at 10 Block. Exert. | Deal 7 damage. |
+| Iron Charge | Countdown 10. Deal 15 damage. You can pay remaining points with Block. | Countdown 8. |
+| Layered Plate | Two 6s. Gain 6 Plating. Exhaust. | Two dice of 5 or higher. |
+| Loaded Forge | One 6. Casts that spend a 6 grant 1 reroll for the rest of combat. Exhaust. | Gain 2 rerolls per qualifying cast. |
+| Ratchet Guard | Free. Bank 1 Block per reroll. Gain and clear the stored amount on cast. | Bank 2 Block per reroll. |
+| Shieldbreaker | Any die. Deal 7 damage and gain Block equal to the enemy Block removed. | Deal 10 damage. |
+| Siege Engine | Two countdowns of 8. Deal 12 damage and gain 12 Block. | Two countdowns of 6. |
+| Spillover | Countdown 10. Excess countdown pips damage all enemies for the rest of combat. Exhaust. | Countdown 6. |
+| Watchtower | Countdown 10. Completed countdowns grant 3 Block for the rest of combat. Exhaust. | Gain 4 Block per completion. |
+
+The Warrior shares Dash, Hammer Time, Quick Strike, Shields Up, and Whirlwind
+with the Ember Knight. Whirlwind’s Stackable socket keeps committed sixes
+between turns. Each six adds 6 damage to the next cast, or 7 when upgraded.
 
 ## Remove
 

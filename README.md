@@ -35,9 +35,9 @@ draftable cards. Use **Show upgrades** to preview upgraded rules and sockets.
 
 ## Combat statuses
 
-Enemy status intents apply on the next player turn. **Cursed** can fizzle a cast, **Card Burn** costs 2 HP on play, and **Stunned** takes a die to unlock. **Frozen** turns the highest rolled dice into visible ones. **Blind** hides pips and spends the card and committed dice when a socket rule fails. **Die Burn** costs 2 HP when spent. **Ghost** exhausts a card when spent in a normal socket. Rerolls clear Frozen and retain other die statuses.
+Enemy status intents apply on the next player turn. **Cursed** can fizzle a cast, **Card Burn** costs 2 HP on play, and **Stunned** takes a die to unlock. **Frozen** turns the highest rolled dice into visible ones. **Blind** hides pips and spends the die and card immediately when the socket rule fails. **Die Burn** costs 2 HP when committed. **Ghost** gives that card copy Exhaust for the rest of combat, including after a reshuffle. Rerolls clear Frozen and retain other die statuses.
 
-Select or drag dice to sockets. A slotted die can be retrieved until it is spent. Ending the turn banks dice left in countdown sockets, and the last die can overshoot the target. Open **Statuses** in combat for the descriptions.
+Select or drag a loose die to commit it to a socket. Committed dice stay in the card through End Turn. Only loose dice can be rerolled. Countdown progress applies immediately, and the final die can overspend. A Stackable socket accepts any number of dice of the shown face. Open **Statuses** in combat for the descriptions.
 
 ## Validate
 

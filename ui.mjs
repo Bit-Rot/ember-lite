@@ -2,7 +2,7 @@ import {cards, characters} from './content.mjs';
 import {encounters, foes} from './encounters.mjs';
 import {relics} from './relics.mjs';
 import {statuses} from './statuses.mjs';
-import {Game, canUpgrade, countdownTarget, enemyIntent, seededRandom, slotRules} from './game.mjs';
+import {Game, canUpgrade, countdownCost, enemyIntent, seededRandom, slotRules, stackableFace} from './game.mjs';
 import {icon} from './icons.mjs';
 import {showCampaignMap} from './map-view.mjs';
 import {effectLabel,enemyPowers,obstructions,playerPowers} from './enemy-rules.mjs';
@@ -65,21 +65,26 @@ const statusMarks = ids => ids.map(id =>
 function dieFace(die, slotted = false) {
   const position = diePositions.get(die.id);
   const placement = position ? ' style="--x:' + position.x + 'px;--y:' + position.y + 'px"' : '';
-  const blind = die.statuses.includes('blind');
+  const blind = !slotted && die.statuses.includes('blind');
   const face = blind ? '<span class="blind-face" aria-hidden="true">?</span>' :
     pips[die.value].map(pip => '<i style="grid-area:' + Math.ceil(pip / 3) +
       ' / ' + ((pip - 1) % 3 + 1) + '"></i>').join('');
   const description = statusDescription(die.statuses);
+  if (slotted) {
+    return '<span class="die slotted" role="img" data-locked-die="' + die.id +
+      '" aria-label="Die ' + die.value + ', committed" title="Committed die">' + face + '</span>';
+  }
   return '<button type="button" class="die' + statusClasses(die.statuses) +
-    (slotted ? ' slotted' : '') + (position ? ' parked' : '') +
+    (position ? ' parked' : '') +
     (die.id === selectedDie ? ' selected' : '') + '"' + placement + ' data-die="' + die.id +
-    '" aria-label="' + (blind ? 'Blind die' : 'Die ' + die.value) + (slotted ? ', in a slot' : '') + '"' +
+    '" aria-label="' + (blind ? 'Blind die' : 'Die ' + die.value) + '"' +
     (description ? ' aria-description="' + description + '" title="' + description + '"' : '') +
     ' aria-pressed="' + (die.id === selectedDie) + '">' + face +
     '<span class="die-statuses">' + statusMarks(die.statuses.filter(id => id !== 'blind')) + '</span></button>';
 }
 
 function slotDisplay(rule) {
+  if (stackableFace(rule)) return stackableFace(rule) + ' ×';
   if (rule === '*') return '✧';
   if (rule === 'O') return 'Odd';
   if (rule === 'E') return 'Even';
@@ -90,6 +95,7 @@ function slotDisplay(rule) {
 }
 
 function slotLabel(rule) {
+  if (stackableFace(rule)) return 'Stackable ' + stackableFace(rule) + 's. Accepts any number of dice showing ' + stackableFace(rule);
   if (rule === '*') return 'Any die';
   if (rule === '**' || rule === '***') return 'Matching die';
   if (rule === 'E') return 'Even die';
@@ -100,12 +106,25 @@ function slotLabel(rule) {
   return 'Die ' + rule;
 }
 
-function cardContents(instance) {
+function cardText(instance,inCombat) {
+  const spec = cards[instance.key];
+  const text = instance.up && !instance.dampened ? spec.upgraded : spec.text;
+  if (inCombat && instance.key === 'whirlwind') return text.replace('X',game.whirlwindDamage(instance));
+  if (inCombat && instance.key === 'ratchet-guard') return text.replace('X',game.ratchetBlock(instance));
+  return text;
+}
+
+function cardContents(instance,inCombat = false) {
   const spec = cards[instance.key];
   const upgraded = instance.up && !instance.dampened;
+  const detail = upgraded ? spec.upgradedDetail ?? spec.detail : spec.detail;
   return '<div class="card-name">' + spec.name + (upgraded ? '<sup>+</sup>' : '') + '</div>' +
     '<div class="card-art"><img src="./assets/cards/' + instance.key + '.webp" width="420" height="280" alt="" draggable="false"></div>' +
-    '<div class="card-text">' + (upgraded ? spec.upgraded : spec.text) +
+    '<div class="card-text">' + cardText(instance,inCombat) +
+    (detail && !inCombat ? ' <span>' + detail + '</span>' : '') +
+    (spec.slots.some(stackableFace) ? ' <strong class="card-keyword" title="Accepts any number of eligible dice in one socket.">Stackable</strong>' : '') +
+    (inCombat && game.battle.ghostCards.has(instance.id) && !spec.oncePerBattle && spec.type !== 'power' &&
+      instance.key !== 'impervious' ? ' <strong class="card-keyword" title="A Ghost die gave this card Exhaust for this combat.">Exhaust</strong>' : '') +
     (spec.exert ? ' <strong class="card-keyword" title="After leaving your hand, this card and its slot wait until your next turn.">Exert</strong>' : '') +
     (spec.reusable ? ' <strong class="card-keyword" title="After use, this card stays in hand until the end of your turn.">Reusable</strong>' : '') +
     '</div>';
@@ -117,6 +136,7 @@ function cardClasses(instance) {
 }
 
 function previewSlots(card) {
+  if (!slotRules(card).length) return '<span class="card-charge">Free</span>';
   return '<span class="preview-slots">' + slotRules(card).map(rule =>
     '<span title="' + slotLabel(rule) + '"><span aria-hidden="true">' + slotDisplay(rule) +
     '</span><span class="sr-only">' + slotLabel(rule) + '</span></span>').join('') + '</span>';
@@ -144,35 +164,44 @@ function combatCard(hand, index) {
   const ready = game.ready(hand);
   const stunned = hand.statuses.includes('stunned');
   const description = statusDescription(hand.statuses);
-  const hiddenCharge = countdownTarget(hand) && game.remaining(hand) === null;
-  const castLabel = hiddenCharge ? 'Commit dice' : 'Cast';
-  const countdown = countdownTarget(hand);
+  const castDescription = [cardText(hand,true),description,
+    game.battle.ghostCards.has(hand.id) ? 'Exhaust from Ghost for this combat.' : ''].filter(Boolean).join(' ');
+  const blockCost = game.castBlockCost(hand);
+  const castLabel = blockCost ? 'Cast · ' + blockCost + ' Block' : game.freeCast(hand) ? 'Cast free' : 'Cast';
   const pending = game.battle.pending;
   const discardable = pending?.candidates.includes(index);
   const picked = pending?.selected.has(index);
-  const normalSockets = slotRules(hand).map((rule, i) => {
+  const normalSockets = slotRules(hand).map((rule,i) => {
     const dice = hand.sockets[i];
+    const countdown = countdownCost(rule);
+    const stackable = stackableFace(rule);
+    const label = countdown ? game.remaining(hand,i) : slotDisplay(rule);
     const available = selectedDie !== null && game.canPlace(selectedDie,index,i);
-    const label = countdown ? game.remaining(hand) ?? '?' : slotDisplay(rule);
-    return '<div class="socket' + (countdown ? ' countdown' : '') + (available ? ' available' : '') +
+    const filled = countdown ? label === 0 : !stackable && !!dice.length;
+    const many = countdown || stackable;
+    const kept = dice.slice(0,4);
+    const extra = dice.length - kept.length;
+    return '<div class="socket' + (many ? ' countdown' : '') + (available ? ' available' : '') +
       '" data-drop="card" data-index="' + index + '" data-socket="' + i + '">' +
       '<button type="button" class="slot-button" data-action="slot" data-value="' + index + ',' + i +
       '" title="' + slotLabel(rule) + '" aria-label="' + slotLabel(rule) +
-      (countdown ? hiddenCharge ? ', contains Blind dice' : ', ' + label + ' remaining' : '') + '"' + disabled(!game.canUse(hand)) + '>' +
-      (countdown ? '<span>' + label + '</span>' : label) + '</button>' +
-      (dice.length ? '<span class="socket-dice" data-count="' + dice.length + '">' +
-        dice.map(die => dieFace(die, true)).join('') + '</span>' : '') + '</div>';
+      (countdown ? ', ' + label + ' remaining' : '') + (dice.length ? ', ' + dice.length + ' committed' : '') + '"' +
+      disabled(filled || stunned || !game.canUse(hand) || !!pending) + '>' + label + '</button>' +
+      (dice.length ? '<span class="socket-dice" data-count="' + (kept.length + Number(extra > 0)) + '">' +
+        kept.map(die => dieFace(die,true)).join('') +
+        (extra > 0 ? '<span class="socket-extra" aria-label="' + extra + ' more committed dice">+' + extra + '</span>' : '') +
+        '</span>' : '') + '</div>';
   }).join('');
   const stunSocket = '<div class="socket stun-socket" data-drop="card" data-index="' + index + '" data-socket="-1">' +
     button('⚡ Unlock','slot',index + ',-1','slot-button',!!pending,'','Spend any die to unlock ' + cards[hand.key].name) + '</div>';
-  const sockets = stunned ? stunSocket : normalSockets;
+  const sockets = stunned ? stunSocket + normalSockets : normalSockets;
   return '<article class="' + cardClasses(hand) + statusClasses(hand.statuses) + (ready ? ' ready' : '') + (picked ? ' picked' : '') +
     '" data-hand="' + index + '"><button class="card-cast" data-action="' + (pending ? 'discard' : 'play') +
     '" data-value="' + index + '"' + disabled(pending ? !discardable : !ready) +
     (pending ? ' aria-pressed="' + !!picked + '"' : '') + ' aria-label="' +
     (pending ? 'Discard ' : ready ? castLabel + ' for ' : '') + cards[hand.key].name + '"' +
-    (description ? ' aria-description="' + description + '"' : '') + '>' +
-    cardContents(hand) +
+    ' aria-description="' + castDescription + '">' +
+    cardContents(hand,true) +
     (hand.key === 'lightning-rod' ? '<span class="card-charge">Charge ' + (game.battle.rodCharge.get(hand.id) ?? 0) + '</span>' : '') +
     (ready && !pending ? '<span class="cast-indicator">' + castLabel + '</span>' : '') +
     '</button><div class="combat-slots">' + sockets + '</div>' +
@@ -254,6 +283,14 @@ function enemyUnit(enemy, animate) {
     '</span></button>';
 }
 
+const archetypePowers = {
+  flint:['Flint Wheel','Deal damage to the targeted enemy on each reroll.'],
+  loaded:['Loaded Forge','Gain rerolls when casting with one or more sixes.'],
+  echo:['Echo Gear','Dice committed to countdowns also advance another countdown.'],
+  watchtower:['Watchtower','Gain Block for each countdown completed.'],
+  spillover:['Spillover','Damage all enemies with excess countdown pips.'],
+};
+
 function playerUnit(animate) {
   const battle = game.battle;
   const character = characters[game.character];
@@ -275,7 +312,7 @@ function playerUnit(animate) {
     (battle.powers.angry ? stat('So Angry',battle.powers.angry,'flame','buff') : '') +
     (battle.powers.shields ? stat('Shields Up','', 'shield','buff') : '') +
     (battle.powers.calculus ? stat('Calculus',battle.powers.calculus,'die','buff') : '') +
-    powerStats(battle.afflictions,playerPowers,'hex') + '</span></div>';
+    powerStats(battle.powers,archetypePowers,'buff') + powerStats(battle.afflictions,playerPowers,'hex') + '</span></div>';
 }
 
 function combatView(animate) {
@@ -286,7 +323,7 @@ function combatView(animate) {
     ' remaining"' + disabled(!battle.rerolls || !!pending) + '>' + icon('reroll') + '<b>' + battle.rerolls + '</b></button>';
   const loose = battle.dice.filter(die => !diePositions.has(die.id));
   const parked = [...diePositions.keys()].map(id => battle.dice.find(die => die.id === id)).filter(Boolean);
-  const dice = '<div class="dice-tray" data-drop="pool" aria-label="Dice pool">' +
+  const dice = '<div class="dice-tray" aria-label="Dice pool">' +
     (loose.length ? loose.map(die => dieFace(die)).join('') : '<span class="dice-empty">• • •</span>') + '</div>';
   return '<section class="combat"><div class="arena' + (battle.enemies.length > 1 ? ' elite' : '') + '">' +
     '<div class="turn-label" tabindex="-1">Turn ' + battle.turn +
@@ -431,6 +468,9 @@ function showStatuses(ids = Object.keys(statuses),includePowers = false) {
         if (entry) active.set(key,entry);
       }
     }
+    for (const [key,amount] of Object.entries(battle.powers)) {
+      if (amount && archetypePowers[key]) active.set(key,archetypePowers[key]);
+    }
     for (const [key,amount] of Object.entries(battle.afflictions)) {
       if (amount && playerPowers[key]) active.set(key,playerPowers[key]);
     }
@@ -438,8 +478,9 @@ function showStatuses(ids = Object.keys(statuses),includePowers = false) {
   const powers = [...active.values()].map(([name,description]) =>
     '<div><dt>' + name + '</dt><dd>' + description + '</dd></div>').join('');
   inspect.innerHTML = '<div class="dialog-heading"><h2>Combat statuses</h2>' +
-    button('', 'close-inspect','','icon-button',false,'close','Close') + '</div><dl class="status-guide">' +
-    ids.map(id => '<div class="effect-' + id + '"><dt>' + statuses[id].mark + ' ' + statuses[id].name +
+    button('', 'close-inspect','','icon-button',false,'close','Close') + '</div>' +
+    (includePowers ? '<p>Committed dice stay in their card across turns. Reroll loose dice. Stackable sockets take any number of eligible dice.</p>' : '') +
+    '<dl class="status-guide">' + ids.map(id => '<div class="effect-' + id + '"><dt>' + statuses[id].mark + ' ' + statuses[id].name +
       '</dt><dd>' + statuses[id].text + '</dd></div>').join('') + '</dl>' +
     (powers ? '<h2>Fight effects</h2><dl class="status-guide power-guide">' + powers + '</dl>' : '');
   inspect.showModal();
@@ -521,24 +562,30 @@ function handleAction(action, value) {
 
 function settleDie(target, id, point = null) {
   const {index, socket} = target.dataset;
-  let placed = false;
-  const source = game.findDie(id);
-  if (!source) return false;
-  if (target.dataset.drop === 'card') placed = game.placeDie(id,Number(index),Number(socket));
-  if (target.dataset.drop === 'pool') placed = game.returnDie(id);
-  if (target.dataset.drop === 'reroll') placed = game.reroll(id);
-  if (!placed) {
-    if (target.dataset.drop === 'card') say('That die does not fit.');
-    return false;
+  let placedDie;
+  if (target.dataset.drop === 'card') {
+    if (!game.placeDie(id,Number(index),Number(socket))) {
+      say('That die does not fit.');
+      return false;
+    }
+    placedDie = id;
+  } else if (target.dataset.drop === 'reroll') {
+    const die = game.reroll(id);
+    if (!die) return false;
+    placedDie = die.id;
   }
-  const die = placed === true ? source.die : placed;
   diePositions.delete(id);
   selectedDie = null;
   if (game.phase !== 'battle') diePositions.clear();
-  const stun = Number(socket) === -1;
-  render({focus:point ? null : stun ? '[data-hand="' + index + '"] .slot-button' : '[data-die="' + die.id + '"]'});
-  if (stun) say(game.battle?.line ?? 'Stun cleared');
-  const element = room.querySelector('[data-die="' + die.id + '"]');
+  render({animate:true});
+  if (!point && game.phase === 'battle') {
+    const card = room.querySelector('[data-hand="' + index + '"]');
+    const next = index === undefined ? room.querySelector('[data-die="' + placedDie + '"]') :
+      card?.querySelector('.card-cast:not(:disabled), .slot-button:not(:disabled)') ??
+        room.querySelector('.dice-tray .die, [data-action="end-turn"]');
+    next?.focus({preventScroll:true});
+  }
+  const element = room.querySelector('[data-die="' + placedDie + '"], [data-locked-die="' + placedDie + '"]');
   if (point && element && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const rect = element.getBoundingClientRect();
     const dx = point.x - rect.left - rect.width / 2;
@@ -546,8 +593,7 @@ function settleDie(target, id, point = null) {
     element.animate([{transform:'translate(' + dx + 'px,' + dy + 'px) scale(1.12)', zIndex:5},
       {transform:'translate(0,0) scale(1)',zIndex:5}],{duration:145,easing:'cubic-bezier(.45,0,.25,1)'});
   }
-  const hand = game.battle?.hand[index];
-  if (hand && game.ready(hand) && game.remaining(hand) !== null) say(cards[hand.key].name + ' is ready.');
+  say(game.battle?.line ?? '');
   return true;
 }
 
@@ -557,9 +603,7 @@ document.addEventListener('click', event => {
   const die = event.target.closest('[data-die]');
   if (die && game?.phase === 'battle' && !game.battle.pending) {
     const id = Number(die.dataset.die);
-    if (die.classList.contains('slotted') && selectedDie === id) {
-      settleDie(room.querySelector('[data-drop="pool"]'),id);
-    } else selectDie(id);
+    selectDie(id);
     return;
   }
   const element = event.target.closest('[data-action]');
@@ -646,7 +690,7 @@ room.addEventListener('pointermove', event => {
   if (!drag.ghost && Math.hypot(event.clientX - drag.x,event.clientY - drag.y) > 5) {
     drag.ghost = drag.element.cloneNode(true);
     drag.ghost.removeAttribute('data-die');
-    drag.ghost.classList.remove('slotted','parked','selected');
+    drag.ghost.classList.remove('parked','selected');
     drag.ghost.classList.add('die-ghost');
     drag.ghost.tabIndex = -1;
     drag.ghost.setAttribute('aria-hidden','true');
@@ -680,7 +724,6 @@ function stopDrag(event, drop) {
     settleDie(target,id,point);
     return;
   }
-  if (element.classList.contains('slotted') && !game.returnDie(id)) return;
   diePositions.delete(id);
   diePositions.set(id,point);
   selectedDie = null;
