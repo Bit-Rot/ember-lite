@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {extname} from 'node:path';
 import {createRequire} from 'node:module';
 import {frontier} from '../campaign-map.mjs';
+import {cards,characters} from '../content.mjs';
 import {Game,enemyIntent,seededRandom} from '../game.mjs';
 import {playthrough} from './pilot.mjs';
 
@@ -110,7 +111,130 @@ async function drag(page,from,to,during = async () => {}) {
   await page.mouse.up();
 }
 
+async function checkGalleryPool(dialog,character) {
+  const {starters,pool} = characters[character];
+  const groups = [['Starter',starters],['Common',pool.common],['Uncommon',pool.uncommon],['Rare',pool.rare]];
+  const cardKeys = scope => scope.locator('[data-card-key]').evaluateAll(nodes => nodes.map(node => node.dataset.cardKey));
+  assert.deepEqual(await dialog.getByRole('heading',{level:3}).allTextContents(),groups.map(([label]) => label));
+  for (const [index,[,keys]] of groups.entries()) {
+    const group = dialog.locator('.gallery-group').nth(index);
+    const expected = [...new Set(keys)].sort((first,second) => cards[first].name.localeCompare(cards[second].name));
+    assert.deepEqual(await cardKeys(group),expected);
+  }
+  const all = await cardKeys(dialog);
+  assert.equal(all.length,new Set([...starters,...Object.values(pool).flat()]).size);
+  assert.equal(await dialog.locator('[data-card-key="strike"]').count(),1);
+  assert.equal(await dialog.locator('[data-card-key="defend"]').count(),1);
+}
+
+async function checkGallery(width,height) {
+  const seed = 'browser-gallery';
+  const page = await open(seed,width,height);
+  const menu = page.locator('#run-menu summary');
+  const openButton = page.getByRole('button',{name:'Card Gallery',exact:true});
+  const desktop = width >= 600;
+  if (desktop) {
+    const model = new Game(seededRandom(seed));
+    const reach = frontier(model.map);
+    const tile = model.map.tiles.find(entry => reach.has(entry.id) && entry.kind === 'normal');
+    await action(page,'explore',tile.id).click();
+    await page.locator('.dice-tray .die').first().press('Enter');
+    assert.equal(await page.locator('.die.selected').count(),1);
+  } else if (width === 320) {
+    await menu.tap();
+    await action(page,'character','warrior').tap();
+  }
+
+  const run = await page.locator('#room').innerHTML();
+  const hud = await page.locator('#hud-stats').innerHTML();
+  await (desktop ? menu.press('Enter') : menu.tap());
+  await (desktop ? openButton.press('Enter') : openButton.tap());
+  const dialog = page.getByRole('dialog',{name:'Card Gallery'});
+  const character = dialog.getByLabel('Character',{exact:true});
+  const toggle = dialog.getByRole('checkbox',{name:'Show upgrades'});
+  const close = dialog.getByRole('button',{name:'Close'});
+  const scroller = dialog.getByRole('region',{name:'Cards'});
+  await dialog.waitFor();
+  const activeCharacter = width === 320 ? 'warrior' : 'knight';
+  assert.equal(await character.inputValue(),activeCharacter);
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(await character.evaluate(node => node === document.activeElement),true);
+  await checkGalleryPool(dialog,activeCharacter);
+  if (activeCharacter !== 'warrior') await character.selectOption('warrior');
+  await checkGalleryPool(dialog,'warrior');
+  const strike = dialog.locator('[data-card-key="strike"]');
+  const ram = dialog.locator('[data-card-key="battering-ram"]');
+  assert.match(await strike.locator('.card-text').innerText(),/equal to the die’s value\./);
+  assert.deepEqual(await ram.locator('.preview-slots .sr-only').allTextContents(),['Matching die','Matching die']);
+  assert.equal(await ram.locator('img').evaluate(node => node.decode().then(() => node.naturalWidth > 0)),true);
+
+  if (desktop) {
+    await page.keyboard.press('Tab');
+    assert.equal(await toggle.evaluate(node => node === document.activeElement),true);
+    await page.keyboard.press('Space');
+  } else {
+    await toggle.tap();
+  }
+  assert.equal(await toggle.isChecked(),true);
+  assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
+  assert.deepEqual(await ram.locator('.preview-slots .sr-only').allTextContents(),['Even die']);
+  assert.equal(await ram.locator('sup').innerText(),'+');
+  assert.equal(await dialog.locator('[data-card-key="battle-axe"] sup').count(),0);
+  await character.selectOption('knight');
+  assert.equal(await toggle.isChecked(),true);
+  await checkGalleryPool(dialog,'knight');
+  assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
+  await character.selectOption('warrior');
+  await capture(page,'card-gallery-' + width);
+
+  await noHorizontalOverflow(page);
+  assert.equal(await scroller.evaluate(node => node.scrollWidth <= node.clientWidth),true);
+  if (desktop) {
+    await toggle.focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await scroller.evaluate(node => node === document.activeElement),true);
+    await page.keyboard.press('Tab');
+    assert.equal(await close.evaluate(node => node === document.activeElement),true);
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await scroller.evaluate(node => node === document.activeElement),true);
+    await page.keyboard.press('PageDown');
+    await page.waitForFunction(() => document.querySelector('#gallery-cards').scrollTop > 0);
+    await page.keyboard.press('Escape');
+  } else {
+    const rect = await scroller.boundingBox();
+    const input = await page.context().newCDPSession(page);
+    const x = Math.round(rect.x + rect.width/2);
+    const y = Math.round(rect.y + rect.height*0.75);
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    for (let step = 1; step <= 8; step++) {
+      const nextY = Math.round(y - step*rect.height/16);
+      await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:nextY}]});
+    }
+    // Hold the last point so the close tap happens after a normal pan, without a fling.
+    await new Promise(resolve => setTimeout(resolve,140));
+    await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitForFunction(() => document.querySelector('#gallery-cards').scrollTop > 0,null,{timeout:5000});
+    await input.detach();
+    const controls = await close.boundingBox();
+    assert.ok(controls.y >= 0 && controls.y + controls.height <= height);
+    await close.tap();
+  }
+  await dialog.waitFor({state:'hidden',timeout:5000});
+  await page.waitForFunction(() => document.activeElement === document.querySelector('#run-menu summary'));
+  assert.equal(await page.locator('#room').innerHTML(),run);
+  assert.equal(await page.locator('#hud-stats').innerHTML(),hud);
+
+  await activate(page,menu);
+  await activate(page,openButton);
+  assert.equal(await character.inputValue(),activeCharacter);
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(await scroller.evaluate(node => node.scrollTop),0);
+  await page.close();
+}
+
 try {
+  for (const [width,height] of [[1280,720],[390,844],[320,568]]) await checkGallery(width,height);
+
   for (const [width,height] of [[1280,720],[390,844],[320,568]]) {
     const {seed,game,opening,option,shop} = shopFixture();
     const page = await open(seed,width,height);
@@ -219,11 +343,15 @@ try {
       await menu.press('Enter');
       assert.equal(await reset.isVisible(),true);
       await page.keyboard.press('Tab');
+      const galleryEntry = page.getByRole('button',{name:'Card Gallery',exact:true});
+      assert.equal(await galleryEntry.evaluate(button => button === document.activeElement),true);
+      await page.keyboard.press('Tab');
       assert.equal(await reset.evaluate(button => button === document.activeElement),true);
       await page.keyboard.press('Escape');
       assert.equal(await reset.isVisible(),false);
       assert.equal(await menu.evaluate(summary => summary === document.activeElement),true);
       await menu.press('Enter');
+      await page.keyboard.press('Tab');
       await page.keyboard.press('Tab');
       await page.keyboard.press('Enter');
       assert.equal(await phase(page),'map');
@@ -319,7 +447,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Sine Wave versions, and both full campaigns.');
+  console.log('Chromium passed the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Sine Wave versions, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

@@ -26,6 +26,11 @@ Reloading starts a new run. Runs stay in memory.
 - Shops stock five distinct character cards, one at half price, and up to three unowned relics. Card bases are 50/75/150 gold with ±5% variance. Relic bases are 175/225/275 gold with ±15% variance. Elite and shop relics use common/uncommon/rare odds of 55/30/15 before stock fallback. Deck removal costs 75 gold plus 25 per previous paid removal, once per shop. Cancelling costs no gold.
 - Campfires offer one card upgrade or healing for 30% of maximum HP, rounded down before relic bonuses. The relic panel describes acquired relics.
 
+## Card Gallery
+
+Open **Card Gallery** from the game menu to browse a character's starter and
+draftable cards. Use **Show upgrades** to preview upgraded rules and sockets.
+
 ## Combat statuses
 
 Enemy status intents apply on the next player turn. **Cursed** can fizzle a cast, **Card Burn** costs 2 HP on play, and **Stunned** takes a die to unlock. **Frozen** turns the highest rolled dice into visible ones. **Blind** hides pips and spends the card and committed dice when a socket rule fails. **Die Burn** costs 2 HP when spent. **Ghost** exhausts a card when spent in a normal socket. Rerolls clear Frozen and retain other die statuses.

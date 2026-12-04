@@ -17,10 +17,16 @@ const diePositions = new Map();
 
 const hudStats = document.querySelector('#hud-stats');
 const runMenu = document.querySelector('#run-menu');
+const menuButton = runMenu.querySelector('summary');
 const runCharacter = document.querySelector('#run-character');
 const trail = document.querySelector('#trail');
 const room = document.querySelector('#room');
 const inspect = document.querySelector('#inspect');
+const gallery = document.querySelector('#card-gallery');
+const galleryClose = document.querySelector('#gallery-close');
+const galleryCharacter = document.querySelector('#gallery-character');
+const galleryUpgrades = document.querySelector('#gallery-upgrades');
+const galleryCards = document.querySelector('#gallery-cards');
 const say = message => { document.querySelector('#announcer').textContent = message; };
 const disabled = condition => condition ? ' disabled' : '';
 
@@ -107,11 +113,15 @@ function cardClasses(instance) {
   return 'card ' + spec.rarity + ' ' + spec.type + (instance.up ? ' upgraded' : '');
 }
 
+function previewSlots(card) {
+  return '<span class="preview-slots">' + slotRules(card).map(rule =>
+    '<span title="' + slotLabel(rule) + '"><span aria-hidden="true">' + slotDisplay(rule) +
+    '</span><span class="sr-only">' + slotLabel(rule) + '</span></span>').join('') + '</span>';
+}
+
 function cardOption(instance, action, value, locked = false, price = '') {
   return '<button type="button" class="' + cardClasses(instance) + ' card-option' +
-    '" data-action="' + action + '" data-value="' + value + '"' + disabled(locked) + '>' + cardContents(instance) +
-    '<span class="preview-slots">' + slotRules(instance).map(rule => '<span title="' + slotLabel(rule) + '">' +
-      slotDisplay(rule) + '</span>').join('') + '</span>' +
+    '" data-action="' + action + '" data-value="' + value + '"' + disabled(locked) + '>' + cardContents(instance) + previewSlots(instance) +
     (price ? '<span class="card-price">' + price + '</span>' : '') + '</button>';
 }
 
@@ -398,12 +408,38 @@ function inspectRun(kind) {
   inspect.innerHTML = '<div class="dialog-heading"><h2>' + (deck ? 'Deck' : 'Relics') + '</h2>' +
     button('', 'close-inspect','','icon-button',false,'close','Close') + '</div>' +
     (deck ? cardGrid(game.deck.map(card => '<div class="' + cardClasses(card) + '">' + cardContents(card) +
-      '<span class="preview-slots">' + slotRules(card).map(rule => '<span>' + slotDisplay(rule) +
-      '</span>').join('') + '</span></div>'),'deck-grid') : game.relics.length ?
+      previewSlots(card) + '</div>'),'deck-grid') : game.relics.length ?
       '<div class="treasure-list">' + game.relics.map(key => '<div class="relic-tile">' + icon(relics[key].icon) +
         '<strong>' + relics[key].name + '</strong><span>' + relics[key].text + '</span></div>').join('') + '</div>' :
       '<p class="inspect-empty">No relics yet.</p>');
   inspect.showModal();
+}
+
+function renderGallery() {
+  const {starters,pool} = characters[galleryCharacter.value];
+  const seen = new Set();
+  const groups = [['Starter',starters],['Common',pool.common],['Uncommon',pool.uncommon],['Rare',pool.rare]];
+  galleryCards.innerHTML = groups.map(([label,keys]) => {
+    const unique = [...new Set(keys)].filter(key => !seen.has(key));
+    if (!unique.length) return '';
+    unique.forEach(key => seen.add(key));
+    unique.sort((first,second) => cards[first].name.localeCompare(cards[second].name));
+    const previews = unique.map(key => {
+      const card = {key,up:galleryUpgrades.checked && canUpgrade({key})};
+      return '<article class="' + cardClasses(card) + '" data-card-key="' + key + '">' +
+        cardContents(card) + previewSlots(card) + '</article>';
+    });
+    return '<section class="gallery-group"><h3>' + label + '</h3>' + cardGrid(previews,'gallery-grid') + '</section>';
+  }).join('');
+}
+
+function openGallery() {
+  runMenu.open = false;
+  galleryCharacter.value = game.character;
+  galleryUpgrades.checked = false;
+  renderGallery();
+  gallery.showModal();
+  galleryCards.scrollTop = 0;
 }
 
 function selectDie(id) {
@@ -496,6 +532,7 @@ document.addEventListener('click', event => {
     say('Run reset.');
     return;
   }
+  if (action === 'card-gallery') { openGallery(); return; }
   if (action === 'inspect') { inspectRun(value); return; }
   if (action === 'status-detail') { showStatuses(game.battle.hand[Number(value)].statuses); return; }
   if (action === 'close-inspect') { inspect.close(); return; }
@@ -609,15 +646,34 @@ room.addEventListener('pointerup', event => stopDrag(event,true));
 room.addEventListener('pointercancel', event => stopDrag(event,false));
 room.addEventListener('lostpointercapture', event => stopDrag(event,false));
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || inspect.open) return;
+  if (event.key !== 'Escape' || inspect.open || gallery.open) return;
   if (runMenu.open) {
     runMenu.open = false;
-    runMenu.querySelector('summary').focus();
+    menuButton.focus();
   } else if (selectedDie !== null) {
     selectedDie = null;
     render();
   }
 });
+
+galleryCharacter.innerHTML = Object.entries(characters).map(([key,character]) =>
+  '<option value="' + key + '">' + character.name + '</option>').join('');
+galleryCharacter.addEventListener('change',() => {
+  renderGallery();
+  galleryCards.scrollTop = 0;
+});
+galleryUpgrades.addEventListener('change',renderGallery);
+gallery.addEventListener('click',event => { if (event.target === gallery) gallery.close(); });
+gallery.addEventListener('close',() => menuButton.focus({preventScroll:true}));
+gallery.addEventListener('keydown',event => {
+  if (event.key !== 'Tab') return;
+  const [start,end] = event.shiftKey ? [galleryClose,galleryCards] : [galleryCards,galleryClose];
+  if (event.target === start) {
+    event.preventDefault();
+    end.focus();
+  }
+});
+galleryClose.innerHTML = icon('close');
 
 document.querySelector('.brand-mark').innerHTML = icon('flame');
 runCharacter.innerHTML = Object.entries(characters).map(([key,character]) =>

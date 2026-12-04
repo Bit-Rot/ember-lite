@@ -20,6 +20,7 @@
         <summary class="hud-button" aria-label="Game menu"></summary>
         <div class="run-menu-panel">
           <div id="run-character" class="character-picker" role="group" aria-label="Character"></div>
+          <button type="button" class="button" data-action="card-gallery" aria-haspopup="dialog">Card Gallery</button>
           <button type="button" class="button" data-action="reset-run">Reset run</button>
         </div>
       </details>
@@ -29,5 +30,17 @@
   </div>
   <div id="announcer" class="sr-only" role="status" aria-live="polite"></div>
   <dialog id="inspect"></dialog>
+  <dialog id="card-gallery" aria-labelledby="gallery-title">
+    <div class="dialog-heading">
+      <h2 id="gallery-title">Card Gallery</h2>
+      <form method="dialog"><button type="submit" class="icon-button" id="gallery-close" aria-label="Close"></button></form>
+    </div>
+    <div class="gallery-controls">
+      <label for="gallery-character">Character</label>
+      <select id="gallery-character" autofocus></select>
+      <label class="gallery-upgrade"><input id="gallery-upgrades" type="checkbox"> Show upgrades</label>
+    </div>
+    <div class="gallery-scroll" id="gallery-cards" role="region" aria-label="Cards" tabindex="0"></div>
+  </dialog>
 </body>
 </html>
