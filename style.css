@@ -751,6 +751,7 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
 .status-guide { display: grid; gap: 12px; }
 .status-guide dt { color: var(--effect); font-weight: 700; }
 .status-guide dd { margin: 2px 0 0; color: #f0dec1; }
+.power-guide { --effect: var(--gold); }
 .foe-placeholder {
   width: min(92%, 135px);
   aspect-ratio: 1;

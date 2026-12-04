@@ -5,6 +5,7 @@ import {statuses} from './statuses.mjs';
 import {Game, canUpgrade, countdownTarget, enemyIntent, seededRandom, slotRules} from './game.mjs';
 import {icon} from './icons.mjs';
 import {showCampaignMap} from './map-view.mjs';
+import {effectLabel,enemyPowers,obstructions,playerPowers} from './enemy-rules.mjs';
 
 const seed = new URLSearchParams(location.search).get('seed');
 const newGame = character => new Game(seed ? seededRandom(seed) : Math.random, character);
@@ -100,9 +101,10 @@ function slotLabel(rule) {
 
 function cardContents(instance) {
   const spec = cards[instance.key];
-  return '<div class="card-name">' + spec.name + (instance.up ? '<sup>+</sup>' : '') + '</div>' +
+  const upgraded = instance.up && !instance.dampened;
+  return '<div class="card-name">' + spec.name + (upgraded ? '<sup>+</sup>' : '') + '</div>' +
     '<div class="card-art"><img src="./assets/cards/' + instance.key + '.webp" width="420" height="280" alt="" draggable="false"></div>' +
-    '<div class="card-text">' + (instance.up ? spec.upgraded : spec.text) +
+    '<div class="card-text">' + (upgraded ? spec.upgraded : spec.text) +
     (spec.exert ? ' <strong class="card-keyword" title="After leaving your hand, this card and its slot wait until your next turn.">Exert</strong>' : '') +
     (spec.reusable ? ' <strong class="card-keyword" title="After use, this card stays in hand until the end of your turn.">Reusable</strong>' : '') +
     '</div>';
@@ -110,7 +112,7 @@ function cardContents(instance) {
 
 function cardClasses(instance) {
   const spec = cards[instance.key];
-  return 'card ' + spec.rarity + ' ' + spec.type + (instance.up ? ' upgraded' : '');
+  return 'card ' + spec.rarity + ' ' + spec.type + (instance.up && !instance.dampened ? ' upgraded' : '');
 }
 
 function previewSlots(card) {
@@ -132,6 +134,11 @@ function combatCard(hand, index) {
         icon('reroll') + '<span>Refills next turn</span></div>';
     }
     return '<div class="empty-card" aria-label="Empty card slot"></div>';
+  }
+  if (hand.obstruction) {
+    const [label,description] = obstructions[hand.obstruction];
+    return '<div class="card skill" aria-label="' + label + '"><div class="card-name">' + label +
+      '</div><p class="card-text">' + description + '</p></div>';
   }
   const ready = game.ready(hand);
   const stunned = hand.statuses.includes('stunned');
@@ -173,13 +180,21 @@ function combatCard(hand, index) {
     '</article>';
 }
 
-function stat(label, value, glyph, color = '') {
-  return '<span class="stat ' + color + '" title="' + label + '" aria-label="' + label + ' ' + value +
+function stat(label, value, glyph, color = '', description = label) {
+  const accessible = String(value).startsWith(label) ? value : (label + ' ' + value).trim();
+  return '<span class="stat ' + color + '" title="' + description + '" aria-label="' + accessible +
     '">' + icon(glyph) + '<b>' + value + '</b></span>';
 }
 
+function powerStats(powers,guide,color) {
+  return Object.entries(powers).filter(([key,amount]) => amount && guide[key]).map(([key,amount]) => {
+    const [label,description] = guide[key];
+    return stat(label,label + (amount === 1 ? '' : ' ' + amount),'spark',color,label + '. ' + description);
+  }).join('');
+}
+
 function intents(enemy) {
-  const move = enemyIntent(enemy);
+  const move = enemyIntent(enemy,game.battle);
   const attack = move.damage !== undefined ?
     stat('Attack', move.damage + (move.times ? ' × ' + move.times : ''), 'blade','harm') : '';
   return attack + (move.block ? stat('Block',move.block,'shield','ward') : '') +
@@ -189,7 +204,9 @@ function intents(enemy) {
     (move.status ? '<span class="status-intent effect-' + move.status.id + '" title="Next turn: ' +
       statusDescription([move.status.id]) + '">' + statuses[move.status.id].mark + ' ' + move.status.count + '</span>' : '') +
     (move.summon ? stat('Summon','', 'spark','hex') : '') +
-    (move.transform ? stat('Transform','', 'split','hex') : '');
+    (move.transform ? stat('Transform','', 'split','hex') : '') +
+    (move.wait ? stat(move.wait,move.wait,'question','ward') : '') +
+    (move.effects ?? []).map(effect => stat(effectLabel(effect),effectLabel(effect),'spark','hex')).join('');
 }
 
 function healthBar(hp, max, label) {
@@ -208,7 +225,7 @@ function enemyUnit(enemy, animate) {
   const glyphs = {striker:'blade',flurry:'wind',guard:'shield',ward:'crown',brute:'fist',hexer:'spark',engine:'hammer'};
   const portrait = spec.art ? '<img alt="" src="./assets/' + enemy.key + '.webp" draggable="false">' :
     '<span class="foe-placeholder ' + spec.shape + '">' + icon(glyphs[spec.shape]) + '</span>';
-  const move = enemyIntent(enemy);
+  const move = enemyIntent(enemy,battle);
   const intent = [
     move.damage !== undefined ? 'Attack ' + move.damage + (move.times ? ' times ' + move.times : '') : '',
     move.block ? 'Gain ' + move.block + ' Block' : '',
@@ -217,20 +234,23 @@ function enemyUnit(enemy, animate) {
     move.sap ? 'Sap ' + move.sap + ' Strength and Dexterity' : '',
     move.summon ? 'Summon a reinforcement' : '',
     move.transform ? 'Transform into ' + foes[move.transform].name : '',
+    move.wait ?? '',
+    ...(move.effects ?? []).map(effectLabel),
     move.status ? 'Next turn, apply ' + statuses[move.status.id].name + ' to ' + move.status.count + ' ' +
       statuses[move.status.id].target + (move.status.count === 1 ? '' : 's') : '',
   ].filter(Boolean).join('. ');
   return '<button class="unit enemy ' + enemy.key + (targeted ? ' targeted' : '') + (dead ? ' fallen' : '') +
     (animate && battle.hit.includes(enemy.id) ? ' hit' : '') + '" data-action="target" data-value="' + enemy.id +
     '" aria-label="Target ' + name + '" aria-description="' + intent +
-    '" aria-pressed="' + targeted + '"' + disabled(dead) + '><span class="intent">' + (dead ? '' : intents(enemy)) + '</span>' +
+    '" aria-pressed="' + targeted + '"' + disabled(dead) + '><span class="intent">' + intents(enemy) + '</span>' +
     '<span class="sprite">' + portrait + '</span><span class="unit-name">' + name + '</span>' +
     healthBar(enemy.hp,enemy.maxHp,'Enemy') + '<span class="unit-stats">' +
     (enemy.block ? stat('Block',enemy.block,'shield','ward') : '') +
     (enemy.strength ? stat('Strength',enemy.strength,'fist','buff') : '') +
     (enemy.weak ? stat('Weak',enemy.weak,'wind','hex') : '') +
     (enemy.vulnerable ? stat('Vulnerable',enemy.vulnerable,'sap','hex') : '') +
-    (enemy.poison ? stat('Poison',enemy.poison,'sap','poison') : '') + '</span></button>';
+    (enemy.poison ? stat('Poison',enemy.poison,'sap','poison') : '') + powerStats(enemy.powers,enemyPowers,'buff') +
+    '</span></button>';
 }
 
 function playerUnit(animate) {
@@ -244,7 +264,7 @@ function playerUnit(animate) {
     '<span class="unit-name">' + character.name + '</span>' + healthBar(game.hp,game.maxHp,'Player') +
     '<span class="unit-stats">' + (battle.block ? stat('Block',battle.block,'shield','ward') : '') +
     (battle.strength + battle.tempStrength ? stat('Strength',battle.strength + battle.tempStrength,'fist','buff') : '') +
-    (battle.dexterity ? stat('Dexterity',battle.dexterity,'wind','buff') : '') +
+    (battle.dexterity + battle.tempDexterity ? stat('Dexterity',battle.dexterity + battle.tempDexterity,'wind','buff') : '') +
     (battle.weak ? stat('Weak',battle.weak,'wind','hex') : '') +
     (battle.thorns ? stat('Thorns',battle.thorns,'blade','buff') : '') +
     (battle.plating ? stat('Plating',battle.plating,'shield','ward') : '') +
@@ -253,7 +273,8 @@ function playerUnit(animate) {
     (battle.survive ? stat('Last Stand',1,'heart','buff') : '') +
     (battle.powers.angry ? stat('So Angry',battle.powers.angry,'flame','buff') : '') +
     (battle.powers.shields ? stat('Shields Up','', 'shield','buff') : '') +
-    (battle.powers.calculus ? stat('Calculus',battle.powers.calculus,'die','buff') : '') + '</span></div>';
+    (battle.powers.calculus ? stat('Calculus',battle.powers.calculus,'die','buff') : '') +
+    powerStats(battle.afflictions,playerPowers,'hex') + '</span></div>';
 }
 
 function combatView(animate) {
@@ -269,7 +290,7 @@ function combatView(animate) {
   return '<section class="combat"><div class="arena' + (battle.enemies.length > 1 ? ' elite' : '') + '">' +
     '<div class="turn-label" tabindex="-1">Turn ' + battle.turn +
     (battle.notice ? ' <span class="combat-notice">' + battle.notice + '</span>' : '') + '</div><div class="units">' + playerUnit(animate) +
-    '<div class="enemies">' + battle.enemies.filter(enemy => enemy.hp > 0).map(enemy => enemyUnit(enemy, animate)).join('') + '</div></div>' +
+    '<div class="enemies">' + battle.enemies.filter(enemy => enemy.hp > 0 || enemy.revive || enemy.fuse || enemy.form).map(enemy => enemyUnit(enemy, animate)).join('') + '</div></div>' +
     '</div><div class="table"><div class="table-top"><div class="piles">' +
     stat('Draw pile',battle.draw.length,'deck') + stat('Discard pile',battle.discard.length,'discard') +
     (battle.exhaust.length ? stat('Exhaust and powers',battle.exhaust.length,'flame') : '') + '</div>' +
@@ -394,16 +415,33 @@ function render({animate = false, focus = null} = {}) {
   }
 }
 
-function showStatuses(ids = Object.keys(statuses)) {
+function showStatuses(ids = Object.keys(statuses),includePowers = false) {
+  const active = new Map();
+  if (includePowers) {
+    const {battle} = game;
+    for (const enemy of battle.enemies.filter(foe => foe.hp > 0)) {
+      const move = enemyIntent(enemy,battle);
+      for (const key of [...Object.keys(enemy.powers).filter(id => enemy.powers[id]),...(move.effects ?? []).map(([id]) => id)]) {
+        const entry = enemyPowers[key] ?? playerPowers[key];
+        if (entry) active.set(key,entry);
+      }
+    }
+    for (const [key,amount] of Object.entries(battle.afflictions)) {
+      if (amount && playerPowers[key]) active.set(key,playerPowers[key]);
+    }
+  }
+  const powers = [...active.values()].map(([name,description]) =>
+    '<div><dt>' + name + '</dt><dd>' + description + '</dd></div>').join('');
   inspect.innerHTML = '<div class="dialog-heading"><h2>Combat statuses</h2>' +
     button('', 'close-inspect','','icon-button',false,'close','Close') + '</div><dl class="status-guide">' +
     ids.map(id => '<div class="effect-' + id + '"><dt>' + statuses[id].mark + ' ' + statuses[id].name +
-      '</dt><dd>' + statuses[id].text + '</dd></div>').join('') + '</dl>';
+      '</dt><dd>' + statuses[id].text + '</dd></div>').join('') + '</dl>' +
+    (powers ? '<h2>Fight effects</h2><dl class="status-guide power-guide">' + powers + '</dl>' : '');
   inspect.showModal();
 }
 
 function inspectRun(kind) {
-  if (kind === 'statuses') return showStatuses();
+  if (kind === 'statuses') return showStatuses(undefined,true);
   const deck = kind === 'deck';
   inspect.innerHTML = '<div class="dialog-heading"><h2>' + (deck ? 'Deck' : 'Relics') + '</h2>' +
     button('', 'close-inspect','','icon-button',false,'close','Close') + '</div>' +

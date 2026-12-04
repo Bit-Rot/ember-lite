@@ -136,9 +136,14 @@ export function playthrough(seed,character = 'knight',{aggressive = false} = {})
       const bestTarget = battle.enemies.filter(foe => foe.hp > 0).sort((a,b) =>
         a.hp + a.block - a.vulnerable * 2 - (enemyIntent(a).damage ?? 0) -
         b.hp - b.block + b.vulnerable * 2 + (enemyIntent(b).damage ?? 0))[0];
-      if (bestTarget.id !== battle.target) {
+      if (bestTarget && bestTarget.id !== battle.target) {
         game.targetEnemy(bestTarget.id);
         click('target',bestTarget.id);
+      }
+      if (!bestTarget) {
+        game.endTurn();
+        click('end-turn');
+        continue;
       }
       const ranked = battle.hand.flatMap((card,index) => plansFor(game,card,index))
         .map(plan => ({plan,score:rate(game,plan)})).sort((a,b) => b.score - a.score);

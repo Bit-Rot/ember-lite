@@ -268,14 +268,19 @@ test('all encounters are present in independent seeded bags or offered by an eve
       }
       const battle = game.battle;
       battle.enemies.forEach(enemy => observed.add(enemy.key));
-      for (let turn = 0; turn < 6; turn++) {
+      for (let turn = 0; turn < 6 && game.phase === 'battle'; turn++) {
         for (const enemy of battle.enemies) if (enemy.hp > 0) assert.ok(enemyIntent(enemy));
         assert.ok(game.endTurn(),key);
         battle.enemies.forEach(enemy => observed.add(enemy.key));
       }
+      if (game.phase !== 'battle') {
+        assert.equal(game.phase,'map',key);
+        continue;
+      }
       for (const enemy of battle.enemies) {
         while (enemy.hp > 0 && foes[enemy.key].phase) {
           game.loseEnemyHp(enemy,enemy.hp);
+          if (enemy.form) game.enemyTurn(enemy);
           assert.ok(enemy.hp > 0);
           observed.add(enemy.key);
         }

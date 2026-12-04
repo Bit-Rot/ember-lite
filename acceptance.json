@@ -13,6 +13,11 @@
       "timeout_ms": 10000
     },
     {
+      "id": "enemy-mechanics",
+      "script": "test/enemy-mechanics.test.mjs",
+      "timeout_ms": 10000
+    },
+    {
       "id": "statuses",
       "script": "test/statuses.test.mjs",
       "timeout_ms": 10000

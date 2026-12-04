@@ -19,6 +19,7 @@ Reloading starts a new run. Runs stay in memory.
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
 - Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully, offer a rare card from three choices, and permanently add one die to every turn’s opening roll. The final boss ends the campaign.
 - The first four normal fights per act use the easy bag. Subsequent normal fights use the hard bag. Elites and event fights leave that count alone. See the [encounter coverage record](docs/encounter-coverage.md).
+- Enemy moves and powers vary by foe. The [enemy mechanics audit](docs/enemy-mechanics-audit.md) records the source comparisons, dice and card substitutions, and exceptions.
 
 ## Rewards and shops
 

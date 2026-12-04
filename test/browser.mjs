@@ -233,6 +233,20 @@ async function checkGallery(width,height) {
 }
 
 try {
+  {
+    const page = await open('browser-merc-0',390,844);
+    await action(page,'explore','1,-1').tap();
+    const gremlin = page.getByRole('button',{name:'Target Gremlin'});
+    assert.match(await gremlin.getAttribute('aria-description'),/Steal gold 3/);
+    await action(page,'inspect','statuses').tap();
+    assert.match(await page.locator('.power-guide').innerText(),/Thievery/);
+    await action(page,'close-inspect').tap();
+    assert.equal(await page.locator('.gold').innerText(),'99');
+    await action(page,'end-turn').tap();
+    assert.equal(await page.locator('.gold').innerText(),'96');
+    await noHorizontalOverflow(page);
+    await page.close();
+  }
   for (const [width,height] of [[1280,720],[390,844],[320,568]]) await checkGallery(width,height);
 
   for (const [width,height] of [[1280,720],[390,844],[320,568]]) {
@@ -332,7 +346,7 @@ try {
     await noHorizontalOverflow(page);
     await capture(page,'blind-countdown-' + width);
     await activate(page,action(page,'inspect','statuses'));
-    assert.equal(await page.locator('.status-guide dt').count(),7);
+    assert.equal(await page.locator('.status-guide:not(.power-guide) dt').count(),7);
     assert.match(await page.locator('.status-guide .effect-blind').innerText(),/Pips are hidden/);
     await activate(page,action(page,'close-inspect'));
     await activate(page,action(page,'play',String(index)));
