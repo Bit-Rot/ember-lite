@@ -13,6 +13,7 @@ const RELIC_ODDS = {elite:[55,85], shop:[55,85]};
 const BOSS_RELICS = ['emberCore','forgeCore'];
 const ENEMY_HEALTH_SCALE = 1.3;
 const ENEMY_ATTACK_SCALE = 1.12;
+const ENEMY_ATTACK_BOOST = 1.25;
 const d6 = rng => Math.floor(rng() * 6) + 1;
 const scaled = (base, strength, weak, vulnerable = 0) =>
   Math.floor(Math.max(0, base + strength) * (weak ? 0.75 : 1) * (vulnerable ? 1.5 : 1));
@@ -83,7 +84,8 @@ export function enemyIntent(enemy,battle) {
   const intensity = enemy.powers?.intensity ?? 0;
   const vulnerable = battle?.afflictions.vulnerable ? 1.5 : 1;
   const flank = enemy.powers?.flank && battle && battle.target !== enemy.id ? 1.5 : 1;
-  const baseDamage = Math.round((move.damage ?? 0) * ENEMY_ATTACK_SCALE);
+  const previousDamage = Math.round((move.damage ?? 0) * ENEMY_ATTACK_SCALE);
+  const baseDamage = Math.round(previousDamage * ENEMY_ATTACK_BOOST);
   const attack = scaled(baseDamage,enemy.strength + bonus,enemy.weak);
   const damage = move.damage === undefined ? undefined :
     Math.max(0,Math.floor(attack * vulnerable * flank) - (battle?.reduce ?? 0)) +

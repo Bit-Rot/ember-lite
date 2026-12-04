@@ -256,7 +256,8 @@ test('all encounters are present in independent seeded bags or offered by an eve
   const observed = new Set();
   for (const key of Object.keys(encounters)) {
     for (let attempt = 0; attempt < (encounters[key].reserves ? 12 : 1); attempt++) {
-      game.hp = 10000;
+      // Paper Cuts also reduces max HP. Give both values room for an idle encounter sweep.
+      game.maxHp = game.hp = 10000;
       game.relics = [];
       const event = eventEncounters.get(key);
       if (event) {

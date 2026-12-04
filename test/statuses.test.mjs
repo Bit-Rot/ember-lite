@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {foes} from '../encounters.mjs';
-import {Game,seededRandom} from '../game.mjs';
+import {Game,enemyIntent,seededRandom} from '../game.mjs';
 
 function setup(key, relics = [], pools = [key]) {
   const game = new Game(seededRandom('effects'));
@@ -112,8 +112,9 @@ test('countdown commitment reveals Blind progress and marks Ghost across turns',
   assert.equal(game.play(index),false);
   assert.ok(game.placeDie(game.addDie(4,['dieBurn','ghost']).id,index,0));
   assert.equal(game.hp,46);
+  const incoming = enemyIntent(enemy,battle).damage;
   game.endTurn();
-  assert.equal(game.hp,42);
+  assert.equal(game.hp,46 - incoming);
   assert.equal(battle.exhaust.length,0);
   assert.equal(game.remaining(card),1);
   assert.equal(card.sockets[0].length,2);
@@ -156,8 +157,9 @@ test('reroll preserves non-Frozen effects and the satchel carries only loose dic
   assert.ok(game.placeDie(blind.id,index,0));
   assert.equal(game.reroll(blind.id),false);
   game.addDie(3);
+  const incoming = enemyIntent(battle.enemies[0],battle).damage;
   game.endTurn();
   assert.deepEqual(battle.dice.slice(3).map(die => [die.value,die.statuses]),[[6,[]],[3,[]]]);
   assert.equal(battle.hand[index].sockets[0][0],blind);
-  assert.equal(game.hp,44);
+  assert.equal(game.hp,48 - incoming);
 });

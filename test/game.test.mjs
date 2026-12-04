@@ -351,8 +351,9 @@ test('Reduce, Last Stand and Nail Bat apply at the proper point in the turn', ()
   const {game,battle} = warriorBattle(['thick-skin',true],['last-stand',true],['nail-bat']);
   assert.equal(game.hp,46);
   cast(game,battle.hand.findIndex(hand => hand?.key === 'thick-skin'),1);
+  const incoming = enemyIntent(battle.enemies[0],battle).damage;
   game.endTurn();
-  assert.equal(game.hp,42);
+  assert.equal(game.hp,46 - (incoming - 1) - 2);
   assert.equal(battle.reduce,0);
   cast(game,battle.hand.findIndex(hand => hand?.key === 'last-stand'),6,3);
   assert.equal(battle.survive,true);

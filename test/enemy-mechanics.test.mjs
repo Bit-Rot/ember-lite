@@ -68,10 +68,16 @@ test('enemy health and attack tuning applies to both intent and damage dealt', (
   assert.equal(queen.hp,88);
   assert.equal(queen.maxHp,88);
   game.endTurn();
-  assert.equal(enemyIntent(queen,game.battle).damage,11);
-  const hp = game.hp;
+  assert.equal(enemyIntent(queen,game.battle).damage,14);
+  let hp = game.hp;
   game.endTurn();
-  assert.equal(hp - game.hp,11);
+  assert.equal(hp - game.hp,14);
+  const multiHit = enemyIntent(queen,game.battle);
+  assert.equal(multiHit.damage,5);
+  assert.equal(multiHit.times,2);
+  hp = game.hp;
+  game.endTurn();
+  assert.equal(hp - game.hp,10);
 });
 
 test('Artifact spends a charge per blocked debuff and Frail reduces only card Block', () => {
