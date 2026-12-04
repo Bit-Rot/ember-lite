@@ -5,7 +5,7 @@ import {statuses} from './statuses.mjs';
 import {Game, canUpgrade, countdownCost, enemyIntent, seededRandom, slotRules, stackableFace} from './game.mjs';
 import {icon} from './icons.mjs';
 import {showCampaignMap} from './map-view.mjs';
-import {effectLabel,enemyPowers,obstructions,playerPowers} from './enemy-rules.mjs';
+import {enemyIntentKinds,enemyPowers,obstructions,playerPowers} from './enemy-rules.mjs';
 
 const seed = new URLSearchParams(location.search).get('seed');
 const newGame = character => new Game(seed ? seededRandom(seed) : Math.random, character);
@@ -223,20 +223,40 @@ function powerStats(powers,guide,color) {
   }).join('');
 }
 
-function intents(enemy) {
-  const move = enemyIntent(enemy,game.battle);
-  const attack = move.damage !== undefined ?
-    stat('Attack', move.damage + (move.times ? ' × ' + move.times : ''), 'blade','harm') : '';
-  return attack + (move.block ? stat('Block',move.block,'shield','ward') : '') +
-    (move.strength ? stat('Gain Strength',move.strength,'fist','buff') : '') +
-    (move.weak ? stat('Apply Weak',move.weak,'wind','hex') : '') +
-    (move.sap ? stat('Sap Strength and Dexterity',move.sap,'sap','hex') : '') +
-    (move.status ? '<span class="status-intent effect-' + move.status.id + '" title="Next turn: ' +
-      statusDescription([move.status.id]) + '">' + statuses[move.status.id].mark + ' ' + move.status.count + '</span>' : '') +
-    (move.summon ? stat('Summon','', 'spark','hex') : '') +
-    (move.transform ? stat('Transform','', 'split','hex') : '') +
-    (move.wait ? stat(move.wait,move.wait,'question','ward') : '') +
-    (move.effects ?? []).map(effect => stat(effectLabel(effect),effectLabel(effect),'spark','hex')).join('');
+const intentIcons = {
+  block: ['Block','shield','ward'],
+  buff: ['Buff','buff','buff'],
+  debuff: ['Debuff','debuff','hex'],
+  'card-status': ['Card status','deck','card-effect'],
+  'dice-status': ['Dice status','die','dice-effect'],
+  summon: ['Summon','spark','special'],
+  transform: ['Transform','split','special'],
+  detonate: ['Explode','flame','harm'],
+  escape: ['Escape','door','special'],
+};
+
+function intentView(move) {
+  const badges = [];
+  if (move.damage !== undefined) {
+    const value = move.damage + (move.times ? '×' + move.times : '');
+    const label = 'Attack ' + move.damage + (move.times ? ' × ' + move.times : '');
+    badges.push(['attack',label,'blade','harm',value]);
+  }
+  const kinds = enemyIntentKinds(move);
+  for (const [kind,[label,glyph,color]] of Object.entries(intentIcons)) {
+    if (kinds.has(kind)) badges.push([kind,label,glyph,color]);
+  }
+  if (move.wait) badges.push(['wait',move.wait,'question','ward',move.wait]);
+  return {
+    description: badges.map(([,label]) => label).join('. '),
+    markup: badges.map(([kind,label,glyph,color,value]) =>
+      '<span class="stat ' + color + '" data-intent="' + kind + '" title="' + label + '">' +
+      icon(glyph) + (value ? '<b>' + value + '</b>' : '') + '</span>').join(''),
+  };
+}
+
+function portrait(key) {
+  return '<img alt="" src="./assets/' + key + '.webp" draggable="false">';
 }
 
 function healthBar(hp, max, label) {
@@ -252,32 +272,16 @@ function enemyUnit(enemy, animate) {
   const targeted = battle.target === enemy.id;
   const spec = foes[enemy.key];
   const name = spec.name + (battle.enemies.filter(foe => foe.key === enemy.key).length > 1 ? ' ' + (enemy.id + 1) : '');
-  const glyphs = {striker:'blade',flurry:'wind',guard:'shield',ward:'crown',brute:'fist',hexer:'spark',engine:'hammer'};
-  const portrait = spec.art ? '<img alt="" src="./assets/' + enemy.key + '.webp" draggable="false">' :
-    '<span class="foe-placeholder ' + spec.shape + '">' + icon(glyphs[spec.shape]) + '</span>';
-  const move = enemyIntent(enemy,battle);
-  const intent = [
-    move.damage !== undefined ? 'Attack ' + move.damage + (move.times ? ' times ' + move.times : '') : '',
-    move.block ? 'Gain ' + move.block + ' Block' : '',
-    move.strength ? 'Gain ' + move.strength + ' Strength' : '',
-    move.weak ? 'Apply ' + move.weak + ' Weak' : '',
-    move.sap ? 'Sap ' + move.sap + ' Strength and Dexterity' : '',
-    move.summon ? 'Summon a reinforcement' : '',
-    move.transform ? 'Transform into ' + foes[move.transform].name : '',
-    move.wait ?? '',
-    ...(move.effects ?? []).map(effectLabel),
-    move.status ? 'Next turn, apply ' + statuses[move.status.id].name + ' to ' + move.status.count + ' ' +
-      statuses[move.status.id].target + (move.status.count === 1 ? '' : 's') : '',
-  ].filter(Boolean).join('. ');
+  const intent = intentView(enemyIntent(enemy,battle));
   return '<button class="unit enemy ' + enemy.key + (targeted ? ' targeted' : '') + (dead ? ' fallen' : '') +
     (animate && battle.hit.includes(enemy.id) ? ' hit' : '') + '" data-action="target" data-value="' + enemy.id +
-    '" aria-label="Target ' + name + '" aria-description="' + intent +
-    '" aria-pressed="' + targeted + '"' + disabled(dead) + '><span class="intent">' + intents(enemy) + '</span>' +
-    '<span class="sprite">' + portrait + '</span><span class="unit-name">' + name + '</span>' +
+    '" aria-label="Target ' + name + '" aria-description="' + intent.description +
+    '" aria-pressed="' + targeted + '"' + disabled(dead) + '><span class="intent" aria-hidden="true">' + intent.markup + '</span>' +
+    '<span class="sprite">' + portrait(enemy.key) + '</span><span class="unit-name">' + name + '</span>' +
     healthBar(enemy.hp,enemy.maxHp,'Enemy') + '<span class="unit-stats">' +
     (enemy.block ? stat('Block',enemy.block,'shield','ward') : '') +
     (enemy.strength ? stat('Strength',enemy.strength,'fist','buff') : '') +
-    (enemy.weak ? stat('Weak',enemy.weak,'wind','hex') : '') +
+    (enemy.weak ? stat('Weak',enemy.weak,'brokenSword','hex') : '') +
     (enemy.vulnerable ? stat('Vulnerable',enemy.vulnerable,'sap','hex') : '') +
     (enemy.poison ? stat('Poison',enemy.poison,'sap','poison') : '') + powerStats(enemy.powers,enemyPowers,'buff') +
     '</span></button>';
@@ -294,16 +298,13 @@ const archetypePowers = {
 function playerUnit(animate) {
   const battle = game.battle;
   const character = characters[game.character];
-  const portrait = game.character === 'knight'
-    ? '<img alt="" src="./assets/knight.webp" draggable="false">'
-    : '<span class="warrior-portrait">' + icon(character.icon) + '</span>';
   return '<div class="unit player' + (animate && battle.lost ? ' hit' : '') +
-    '"><span class="intent"></span><span class="sprite">' + portrait + '</span>' +
+    '"><span class="intent"></span><span class="sprite">' + portrait(game.character) + '</span>' +
     '<span class="unit-name">' + character.name + '</span>' + healthBar(game.hp,game.maxHp,'Player') +
     '<span class="unit-stats">' + (battle.block ? stat('Block',battle.block,'shield','ward') : '') +
     (battle.strength + battle.tempStrength ? stat('Strength',battle.strength + battle.tempStrength,'fist','buff') : '') +
     (battle.dexterity + battle.tempDexterity ? stat('Dexterity',battle.dexterity + battle.tempDexterity,'wind','buff') : '') +
-    (battle.weak ? stat('Weak',battle.weak,'wind','hex') : '') +
+    (battle.weak ? stat('Weak',battle.weak,'brokenSword','hex') : '') +
     (battle.thorns ? stat('Thorns',battle.thorns,'blade','buff') : '') +
     (battle.plating ? stat('Plating',battle.plating,'shield','ward') : '') +
     (battle.fury ? stat('Fury',battle.fury,'fist','buff') : '') +
@@ -392,7 +393,7 @@ function roomView(phase,animate) {
   switch (phase) {
     case 'character-select':
       return screen('Choose a character','<div class="run-characters">' + Object.entries(characters).map(([key,character]) =>
-        button(character.name,'character',key,'button',false,character.icon)).join('') + '</div>','','character-select');
+        button(portrait(key) + character.name,'character',key,'button character-choice')).join('') + '</div>','','character-select');
     case 'battle': return combatView(animate);
     case 'reward': {
       const boss = game.battle.kind === 'boss';
@@ -462,10 +463,8 @@ function showStatuses(ids = Object.keys(statuses),includePowers = false) {
   if (includePowers) {
     const {battle} = game;
     for (const enemy of battle.enemies.filter(foe => foe.hp > 0)) {
-      const move = enemyIntent(enemy,battle);
-      for (const key of [...Object.keys(enemy.powers).filter(id => enemy.powers[id]),...(move.effects ?? []).map(([id]) => id)]) {
-        const entry = enemyPowers[key] ?? playerPowers[key];
-        if (entry) active.set(key,entry);
+      for (const [key,amount] of Object.entries(enemy.powers)) {
+        if (amount && enemyPowers[key]) active.set(key,enemyPowers[key]);
       }
     }
     for (const [key,amount] of Object.entries(battle.powers)) {

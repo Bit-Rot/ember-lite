@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {accepts, countdownTarget, enemyIntent, Game, seededRandom, slotRules} from '../game.mjs';
 import {cards, characters} from '../content.mjs';
+import {foes} from '../encounters.mjs';
 
 function run(seed = 'test') { return new Game(seededRandom(seed)); }
 
@@ -15,6 +16,17 @@ test('every playable card has a distinct WebP illustration', () => {
     const hash = createHash('sha256').update(art).digest('hex');
     assert.ok(!hashes.has(hash),card.name + ' shares artwork with ' + hashes.get(hash));
     hashes.set(hash,card.name);
+  }
+});
+
+test('every enemy, alternate form and playable character has a distinct WebP portrait', () => {
+  const hashes = new Set();
+  for (const key of [...Object.keys(foes),...Object.keys(characters)]) {
+    const portrait = readFileSync(new URL('../assets/' + key + '.webp',import.meta.url));
+    assert.equal(portrait.toString('ascii',8,12),'WEBP',key);
+    const hash = createHash('sha256').update(portrait).digest('hex');
+    assert.ok(!hashes.has(hash),key + ' shares a portrait');
+    hashes.add(hash);
   }
 });
 

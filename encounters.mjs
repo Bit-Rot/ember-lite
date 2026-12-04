@@ -20,12 +20,12 @@ function legacyEnemy(name,hp,shape,hit,status,offset) {
 const enemy = (name,hp,shape) => ({name,hp:[hp,hp+2],shape});
 
 export const foes = {
-  sludge: {name:'Sludge', hp:[18,22], art:true},
-  gremlin: {name:'Gremlin', hp:[22,26], art:true},
-  serpent: {name:'Serpent', hp:[13,15], art:true, moves:[
+  sludge: {name:'Sludge', hp:[18,22]},
+  gremlin: {name:'Gremlin', hp:[22,26]},
+  serpent: {name:'Serpent', hp:[13,15], moves:[
     {damage:2}, {damage:3}, {damage:1, times:3}, {strength:1},
   ]},
-  queen: {name:'Spider Queen', hp:[68,68], art:true, moves:[
+  queen: {name:'Spider Queen', hp:[68,68], moves:[
     {block:6}, {damage:10}, {damage:4, times:2}, {damage:6, block:6}, {strength:1, sap:1},
   ]},
   "meridian-furnace": enemy("The Meridian Furnace",108,"engine"),

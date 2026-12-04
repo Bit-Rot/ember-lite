@@ -1,3 +1,5 @@
+import {statuses} from './statuses.mjs';
+
 export const enemyPowers = {
   artifact:['Ward','Negates an incoming debuff per stack.'],
   asleep:['Asleep','Wakes on HP loss or when the timer ends.'],
@@ -64,21 +66,33 @@ export const playerPowers = {
   tainted:['Tainted','Enemy attacks deal extra damage until your next turn.'],
 };
 
-const effectLabels = {
-  escape:'Escape', stealGold:'Steal gold', stealCard:'Steal a card', stealStrength:'Steal Strength',
-  stealDexterity:'Steal Dexterity', allyStrength:'Give allies Strength', allyBlock:'Give allies Block',
-  constrict:'Bind you until defeated', heal:'Heal', shrink:'Reduce Strength and Dexterity',
-  shrinkHit:'Reduce Strength', clearSoar:'Land', detonate:'Explode', hatch:'Hatch',
-  intensify:'Intensify the decay', sandpit:'Start the sinkhole', curse:'Add a lingering curse',
-  taint:'Add an obstruction', damageOverTime:'Add a burning obstruction', infection:'Add an infection',
-  dexterity:'Gain Dexterity',
-  hatched:'Hatch',
+const effectIntentKinds = {
+  allyBlock:'block',
+  bound:'card-status', curse:'card-status', dampen:'card-status', damageOverTime:'card-status',
+  hex:'card-status', infection:'card-status', stealCard:'card-status', taint:'card-status',
+  constrict:'debuff', sandpit:'debuff', shrink:'debuff', shrinkAura:'debuff', shrinkHit:'debuff',
+  stealDexterity:'debuff', stealGold:'debuff', stealStrength:'debuff',
+  clearSoar:null,
+  detonate:'detonate', escape:'escape',
 };
 
-export function effectLabel(effect) {
-  const [id,amount] = effect;
-  const label = effectLabels[id] ?? playerPowers[id]?.[0] ?? enemyPowers[id]?.[0] ?? id;
-  return label + (amount > 1 && !['escape','stealCard','clearSoar','detonate','hatch'].includes(id) ? ' ' + amount : '');
+export function enemyIntentKinds(move) {
+  const kinds = new Set();
+  if (move.block) kinds.add('block');
+  if (move.strength) kinds.add('buff');
+  if (move.weak || move.sap) kinds.add('debuff');
+  if (move.status) kinds.add(statuses[move.status.id].target === 'card' ? 'card-status' : 'dice-status');
+  for (const [id,amount,detail] of move.effects ?? []) {
+    const kind = Object.hasOwn(effectIntentKinds,id) ? effectIntentKinds[id] :
+      Object.hasOwn(playerPowers,id) ? 'debuff' : 'buff';
+    if (kind) kinds.add(kind);
+    if ((id === 'intensify' && amount) || (id === 'sandpit' && detail !== 'substituted')) {
+      kinds.add('card-status');
+    }
+  }
+  if (move.summon) kinds.add('summon');
+  if (move.transform) kinds.add('transform');
+  return kinds;
 }
 
 function checkCondition(game,enemy,condition) {

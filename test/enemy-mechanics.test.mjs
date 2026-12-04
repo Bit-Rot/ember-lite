@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {enemyProfiles} from '../enemy-profiles.mjs';
+import {enemyIntentKinds} from '../enemy-rules.mjs';
 import {encounters,foes} from '../encounters.mjs';
 import {Game,enemyIntent,seededRandom,slotRules} from '../game.mjs';
 import {statuses} from '../statuses.mjs';
@@ -18,6 +19,17 @@ function setMove(enemy,id) {
   assert.notEqual(move,-1,id);
   enemy.next = move;
 }
+
+test('enemy intent groups buffs, debuffs and statuses and preserves mixed moves', () => {
+  const mud = foes['mud-skipper'].moves.find(move => move.id === 'SPIKEN');
+  assert.deepEqual(enemyIntentKinds(mud),new Set(['buff','dice-status']));
+  const sputter = {block:4,strength:2,weak:1,sap:1,status:{id:'stunned',count:3},
+    effects:[['allyBlock',3],['thorns',2],['vulnerable',2],['taint',2]]};
+  assert.deepEqual(enemyIntentKinds(sputter),new Set(['block','buff','debuff','card-status']));
+  assert.deepEqual(enemyIntentKinds({effects:[['dampen'],['clearSoar']]}),new Set(['card-status']));
+  assert.deepEqual(enemyIntentKinds({effects:[['intensify',0]]}),new Set(['buff']));
+  assert.deepEqual(enemyIntentKinds({effects:[['intensify',1]]}),new Set(['buff','card-status']));
+});
 
 test('every foe has an audit row and every campaign profile links valid moves and reinforcements', () => {
   const report = readFileSync(new URL('../docs/enemy-mechanics-audit.md',import.meta.url),'utf8');

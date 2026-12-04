@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {frontier} from '../campaign-map.mjs';
 import {cards,characters} from '../content.mjs';
 import {Game,enemyIntent,seededRandom} from '../game.mjs';
+import {icon} from '../icons.mjs';
 import {playthrough} from './pilot.mjs';
 
 const require = createRequire(import.meta.url);
@@ -63,7 +64,7 @@ async function buyCard(page,opening,shop,key) {
   await activate(page,action(page,'leave-shop'));
 }
 
-function fightFixture(status) {
+function fightFixture(label, matches) {
   for (let i = 0; i < 200; i++) {
     const seed = 'browser-fight-' + i;
     const game = new Game(seededRandom(seed));
@@ -71,11 +72,13 @@ function fightFixture(status) {
     const tile = game.map.tiles.find(tile => reach.has(tile.id) && tile.kind === 'normal');
     game.explore(tile.id);
     for (let wait = 0; wait < 4 && game.phase === 'battle'; wait++) {
-      if (game.battle.enemies.some(enemy => enemyIntent(enemy).status?.id === status)) return {seed,game,tile,wait};
+      if (game.battle.enemies.some(enemy => matches(enemy,enemyIntent(enemy)))) {
+        return {seed,game,tile,wait};
+      }
       game.endTurn();
     }
   }
-  throw new Error('No browser fixture for ' + status);
+  throw new Error('No browser fixture for ' + label);
 }
 
 function shopFixture() {
@@ -263,16 +266,62 @@ try {
     const page = await open('browser-merc-0',390,844);
     await action(page,'explore','1,-1').tap();
     const gremlin = page.getByRole('button',{name:'Target Gremlin'});
-    assert.match(await gremlin.getAttribute('aria-description'),/Steal gold 3/);
+    assert.match(await gremlin.getAttribute('aria-description'),/^Attack [0-9]+ × 2\. Debuff$/);
+    assert.equal(await gremlin.locator('[data-intent="debuff"]').getAttribute('title'),'Debuff');
     await action(page,'inspect','statuses').tap();
     assert.match(await page.locator('.power-guide').innerText(),/Thievery/);
     await action(page,'close-inspect').tap();
     assert.equal(await page.locator('.gold').innerText(),'99');
     await action(page,'end-turn').tap();
     assert.equal(await page.locator('.gold').innerText(),'96');
+    await action(page,'end-turn').tap();
+    const weak = page.locator('.player .unit-stats [title="Weak"]');
+    assert.equal(await weak.locator('path').getAttribute('d'),icon('brokenSword').match(/<path d="([^"]+)"/)[1]);
     await noHorizontalOverflow(page);
     await page.close();
   }
+  {
+    const {seed,game,tile,wait} = fightFixture('Mud Skipper buff', (enemy,move) => enemy.key === 'mud-skipper' && move.status?.id === 'frozen');
+    for (const [width,height] of [[1280,720],[320,568]]) {
+      const page = await open(seed,width,height,null);
+      const chooseWarrior = action(page,'character','warrior');
+      assert.equal(await chooseWarrior.locator('img').evaluate(img => img.decode().then(() => img.naturalWidth > 0)),true);
+      await activate(page,chooseWarrior);
+      await activate(page,action(page,'explore',tile.id));
+      for (let turn = 0; turn < wait; turn++) await activate(page,action(page,'end-turn'));
+      const mud = game.battle.enemies.find(enemy => enemyIntent(enemy).status?.id === 'frozen');
+      const enemy = action(page,'target',mud.id);
+      assert.equal(await enemy.getAttribute('aria-description'),'Buff. Dice status');
+      assert.deepEqual(await enemy.locator('.intent .stat').evaluateAll(nodes => nodes.map(node => node.title)),['Buff','Dice status']);
+      assert.equal(await enemy.locator('.intent').innerText(),'');
+      for (const portrait of [page.locator('.player img'),enemy.locator('img')]) {
+        assert.equal(await portrait.evaluate(img => img.decode().then(() => img.naturalWidth > 0)),true);
+      }
+      await activate(page,action(page,'inspect','statuses'));
+      assert.ok(!(await page.locator('#inspect').innerText()).includes('Thorns'));
+      await activate(page,action(page,'close-inspect'));
+      await activate(page,action(page,'end-turn'));
+      assert.ok(await enemy.locator('.unit-stats [title="Thorns. Deals damage back when hit by an attack."]').count());
+      await noHorizontalOverflow(page);
+      await capture(page,'mud-skipper-' + width);
+      await page.close();
+    }
+  }
+
+  {
+    const {seed,tile,wait} = fightFixture('Block', (enemy,move) => move.block);
+    const page = await open(seed,320,568);
+    await activate(page,action(page,'explore',tile.id));
+    for (let turn = 0; turn < wait; turn++) await activate(page,action(page,'end-turn'));
+    const block = page.locator('[data-intent="block"]').first();
+    assert.equal(await block.innerText(),'');
+    assert.equal(await block.getAttribute('title'),'Block');
+    const description = await block.locator('xpath=ancestor::button').getAttribute('aria-description');
+    assert.match(description,/(^|\. )Block(\.|$)/);
+    await noHorizontalOverflow(page);
+    await page.close();
+  }
+
   for (const [width,height] of [[1280,720],[390,844],[320,568]]) await checkGallery(width,height);
 
   for (const [width,height] of [[1280,720],[390,844],[320,568]]) {
@@ -341,7 +390,10 @@ try {
     await buyCard(page,'1,-1','1,-2','boulder');
     await activate(page,action(page,'explore','1,0'));
     for (let turn = 0; turn < 2; turn++) await activate(page,action(page,'end-turn'));
-    assert.ok(await page.locator('.intent .effect-blind').count());
+    const diceStatus = page.locator('[data-intent="dice-status"]').first();
+    assert.equal(await diceStatus.innerText(),'');
+    assert.equal(await diceStatus.getAttribute('title'),'Dice status');
+    assert.ok((await diceStatus.locator('.glyph').boundingBox()).width >= 20);
     await activate(page,action(page,'end-turn'));
     const boulder = page.locator('[data-hand]').filter({has:page.getByText('Pocket Boulder',{exact:true})});
     const index = await boulder.getAttribute('data-hand');
@@ -404,10 +456,12 @@ try {
   }
 
   {
-    const {seed,game,tile,wait} = fightFixture('stunned');
+    const {seed,game,tile,wait} = fightFixture('Stunned', (enemy,move) => move.status?.id === 'stunned');
     const phone = await open(seed,390,844);
     await action(phone,'explore',tile.id).tap();
-    for (let turn = 0; turn <= wait; turn++) await action(phone,'end-turn').tap();
+    for (let turn = 0; turn < wait; turn++) await action(phone,'end-turn').tap();
+    assert.equal(await phone.locator('[data-intent="card-status"]').first().getAttribute('title'),'Card status');
+    await action(phone,'end-turn').tap();
     game.endTurn();
     const index = game.battle.hand.findIndex(card => card.statuses.includes('stunned'));
     const socket = action(phone,'slot',index + ',-1');
@@ -537,7 +591,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Sine Wave versions, cross-turn locked dice, and both full campaigns.');
+  console.log('Chromium passed combat portraits, enemy intents, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Sine Wave versions, cross-turn locked dice, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

@@ -184,7 +184,9 @@ h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.05; letter-spacing: -.024
 .button:disabled { opacity: .52; }
 
 .character-select .scene-panel { max-width: 460px; }
-.run-characters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.run-characters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.character-choice { flex-direction: column; justify-content: flex-end; padding: 10px 6px; }
+.character-choice img { width: 100%; height: clamp(88px, 22dvh, 160px); object-fit: contain; object-position: center bottom; }
 
 .card-grid { display: grid; grid-template-columns: repeat(3,minmax(0, 172px)); justify-content: center; gap: 12px; }
 .deck-grid { grid-template-columns: repeat(auto-fit, minmax(123px, 1fr)); max-height: 54dvh; overflow: auto; padding: 5px; gap: 10px; }
@@ -309,24 +311,18 @@ h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.05; letter-spacing: -.024
   filter: blur(6px);
 }
 .unit img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 9px 5px #0008); }
-.warrior-portrait {
-  display: grid;
-  place-items: center;
-  align-self: center;
-  height: 75%;
-  max-width: 85%;
-  aspect-ratio: 1;
-  border: 2px solid #a58553;
-  border-radius: 50%;
-  color: #f1c583;
-  background: radial-gradient(ellipse at 45% 35%, #665435, #29241d 70%);
-  box-shadow: inset 0 0 0 5px #26221b, 0 10px 20px #0b0a09ad;
-}
-.warrior-portrait .glyph { width: 53%; height: 53%; }
 .unit.sludge img { max-height: 80%; }
 .unit.targeted .unit-name::before { content: '◆'; color: var(--amber); font-size: 9px; margin-right: 5px; vertical-align: .15em; }
-.intent, .unit-stats { min-height: 24px; display: flex; justify-content: center; gap: 3px; }
-.unit-stats { margin-top: 4px; flex-wrap: wrap; }
+.intent, .unit-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.intent { min-height: 32px; max-width: 100%; margin-bottom: 3px; }
+.intent .stat { min-height: 32px; padding: 2px 4px; font-size: 14px; }
+.intent .glyph { width: 24px; height: 24px; stroke-width: 2; }
+.intent .card-effect { color: #ffbcda; border-color: #b27d99; }
+.intent .dice-effect { color: #c8c8ff; border-color: #8487b8; }
+.intent .special { color: #ffe2a1; border-color: #9f8558; }
+.intent [data-intent="wait"] { min-width: 0; white-space: normal; }
+.intent [data-intent="wait"] b { overflow-wrap: anywhere; }
+.unit-stats { min-height: 24px; margin-top: 4px; }
 .unit-name { position: relative; padding: 2px 3px 4px; color: #fbdeb0; text-shadow: 0 2px 4px #000; font: 700 clamp(12px, 1.6vw, 18px) var(--serif); }
 .unit-health {
   position: relative;
@@ -652,7 +648,9 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
   .unit-name { font-size: 11px; }
   .unit.targeted .unit-name::before { display: none; }
   .stat { min-height: 18px; font-size: 10px; padding: 1px 3px; gap: 2px; }
-  .intent { min-height: 20px; }
+  .intent { min-height: 26px; gap: 2px; }
+  .intent .stat { min-height: 26px; gap: 2px; padding: 1px 2px; font-size: 12px; }
+  .intent .glyph { width: 20px; height: 20px; }
   .unit-stats { min-height: 16px; }
   .table-top { gap: 3px; grid-template-columns: minmax(0,1fr) minmax(0,auto) minmax(0,1fr); margin-bottom: 6px; }
   .roll-zone { justify-content: center; gap: 4px; }
@@ -683,7 +681,6 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
 @media (max-width: 560px) and (max-height: 660px) {
   .arena { min-height: 126px; padding-top: 16px; }
   .unit .sprite, .elite .unit .sprite { height: 56px; }
-  .unit-name { white-space: nowrap; }
   .table { padding-bottom: 7px; }
   .table-top { min-height: 36px; margin-bottom: 5px; }
   .hand .card, .empty-card { min-height: 111px; }
@@ -728,9 +725,8 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
 .die.effect-blind { background: #554567; color: #fff3ff; }
 .blind-face { grid-area: 1 / 1 / 4 / 4; align-self: center; font-weight: 800; }
 .die-statuses { position: absolute; bottom: -7px; right: -3px; display: flex; pointer-events: none; z-index: 2; }
-.status-mark, .status-intent { background: #231b1a; color: var(--effect); border: 1px solid currentColor; border-radius: 4px; }
+.status-mark { background: #231b1a; color: var(--effect); border: 1px solid currentColor; border-radius: 4px; }
 .status-mark { display: inline-grid; place-items: center; line-height: 1; min-width: 13px; min-height: 13px; font-size: 10px; }
-.status-intent { white-space: nowrap; padding: 1px 3px; font-size: .75rem; }
 .card-statuses { position: absolute; top: 3px; right: 3px; display: flex; gap: 2px; align-items: center; }
 .status-info { background: #231b1a; color: #fff4dc; padding: 0; width: 24px; height: 24px; border: 1px solid #987; border-radius: 4px; }
 .status-info .glyph { width: 16px; height: 16px; }
@@ -741,29 +737,12 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
 .status-guide dt { color: var(--effect); font-weight: 700; }
 .status-guide dd { margin: 2px 0 0; color: #f0dec1; }
 .power-guide { --effect: var(--gold); }
-.foe-placeholder {
-  width: min(92%, 135px);
-  aspect-ratio: 1;
-  align-self: flex-end;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at 50% 28%, var(--foe-light,#865d69), var(--foe-dark,#382630) 80%);
-  color: #ffe4b9;
-  clip-path: polygon(50% 0, 88% 18%, 100% 63%, 71% 97%, 29% 97%, 0 63%, 12% 18%);
-}
-.foe-placeholder .glyph { width: 49%; height: 49%; filter: drop-shadow(0 2px 2px #17110c); }
-.foe-placeholder.guard, .foe-placeholder.ward { --foe-light: #747e76; --foe-dark: #263b34; }
-.foe-placeholder.engine, .foe-placeholder.brute { --foe-light: #a07843; --foe-dark: #4b2a21; }
-.foe-placeholder.flurry { --foe-light: #797299; --foe-dark: #33284c; }
-.unit { min-width: 0; }
-.unit .intent { flex-wrap: wrap; }
-.unit-name { overflow-wrap: anywhere; }
+.unit-name { max-width: 100%; overflow-wrap: anywhere; }
 .roll-zone, .dice-tray { min-width: 0; flex-wrap: wrap; }
 @media (max-width: 560px) {
   .trail { gap: 8px; font-size: 11px; }
   .trail .hud-button { font-size: 11px; gap: 2px; }
   .shop-cards { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .unit .intent { gap: 2px; }
   .card-statuses { top: 1px; right: 1px; }
 }
 @media (max-width: 560px) {
