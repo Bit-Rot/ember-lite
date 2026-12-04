@@ -16,6 +16,8 @@ function warriorCard(name, rarity, type, slots, text, icon, options = {}) {
 }
 
 const warriorCards = {
+  bump: warriorCard('Bump','basic',skill,['5-'],'Increase the die by 1.','die', {upgrade:'Increase the die by 2.',upgradedSlots:['4-']}),
+  'sundering-strike': warriorCard('Sundering Strike','basic',attack,[any],'Deal damage equal to the die’s value. On a 6, apply 1 Vulnerable.','blade', {upgrade:'Deal damage equal to the die’s value. On a 6, apply 2 Vulnerable.'}),
   'anvil-drop': warriorCard('Anvil Drop','rare',attack,['6','6'],'Deal 32 damage. Gain 6 Block.','hammer', {upgrade:'Deal 40 damage. Gain 6 Block.'}),
   brace: warriorCard('Brace','uncommon',skill,[even,even],'Double your current Block. Exhaust.','shield', {upgradedSlots:[even],oncePerBattle:true}),
   'echo-gear': warriorCard('Echo Gear','rare',skill,['(18)'],'For the rest of combat, committing a die to a countdown reduces another random unfinished countdown by the die’s value. Exhaust.','split', {upgradedSlots:['(12)'],oncePerBattle:true}),
@@ -33,14 +35,14 @@ const warriorCards = {
   'battering-ram': warriorCard('Battering Ram', 'uncommon', attack, ['**'], 'Deal damage equal to twice your Block. Spend all your Block.', 'hammer', {upgradedSlots:[even]}),
   'battle-axe': warriorCard('Battle Axe', 'common', attack, ['4-'], 'Deal damage equal to twice the die’s value.', 'blade'),
   broadsword: warriorCard('Broadsword', 'common', attack, [any], 'Deal damage equal to the die’s value plus 2.', 'blade', {upgrade:'Deal damage equal to the die’s value plus 3.'}),
-  buckler: warriorCard('Buckler', 'common', skill, ['(7)'], 'Gain 4 Block.', 'shield', {upgradedSlots:['(5)']}),
+  buckler: warriorCard('Buckler','common',skill,['(4)'],'Gain 6 Block.','shield', {upgrade:'Gain 8 Block.'}),
   blight: warriorCard('Blight', 'rare', skill, ['(24)'], 'Double the enemy’s Poison.', 'sap', {upgradedSlots:['(18)']}),
   candle: warriorCard('Candle', 'uncommon', skill, ['2+'], 'Lose 1 HP. Decrease the die by 1.', 'flame', {upgrade:'Lose 1 HP. Increase the die by 1.', upgradedSlots:['5-'], exert:true, reusable:true}),
   'chocolate-cookie': warriorCard('Chocolate Cookie', 'rare', skill, ['(12)'], 'Gain 1 Fury to repeat your next cast’s effect.', 'fist', {upgradedSlots:['(9)']}),
   claw: warriorCard('Claw', 'common', attack, ['3-'], 'Deal damage equal to the die’s value. Apply 1 Poison.', 'blade', {upgradedSlots:['5-']}),
-  'copper-shield': warriorCard('Copper Shield', 'rare', skill, [any], 'Gain Block equal to twice the die’s value. Exhaust.', 'shield', {upgrade:'Add 1 to the die’s value, then gain twice that much Block. Exhaust.', oncePerBattle:true}),
+  'copper-shield': warriorCard('Copper Shield', 'rare', skill, [any], 'Gain Block equal to twice the die’s value. Exhaust.', 'shield', {upgrade:'Gain Block equal to triple the die’s value. Exhaust.', oncePerBattle:true}),
   'crescent-moon-blade': warriorCard('Crescent Moon Blade', 'uncommon', attack, [any], 'On even turns, deal damage equal to the die’s value. On odd turns, gain that much Block.', 'blade', {upgrade:'On even turns, deal damage equal to the die’s value plus 2. On odd turns, gain that much Block.'}),
-  'crystal-sword': warriorCard('Crystal Sword', 'rare', attack, ['5-'], 'Deal damage equal to triple the die’s value. Exhaust.', 'blade', {oncePerBattle:true}),
+  'crystal-sword': warriorCard('Crystal Sword','rare',attack,[any],'Deal damage equal to twice the die’s value. Exhaust.','blade', {upgrade:'Deal damage equal to triple the die’s value. Exhaust.',oncePerBattle:true}),
   dagger: warriorCard('Dagger', 'common', attack, ['3-'], 'Deal damage equal to the die’s value.', 'blade', {upgrade:'Deal damage equal to the die’s value plus 1.', reusable:true}),
   detonator: warriorCard('Detonator', 'uncommon', attack, [even], 'Deal damage equal to the enemy’s current Poison.', 'spark', {upgradedSlots:[any]}),
   fireworks: warriorCard('Fireworks', 'uncommon', attack, [even], 'Deal 1 damage per stack of status effects on the enemy.', 'spark', {upgrade:'Deal 2 damage per stack of status effects on the enemy.'}),
@@ -48,7 +50,7 @@ const warriorCards = {
   'iron-shield': warriorCard('Iron Shield', 'common', skill, [any], 'Gain Block equal to the die’s value.', 'shield', {upgrade:'Gain Block equal to the die’s value plus 1.'}),
   'juggling-ball': warriorCard('Juggling Ball', 'uncommon', attack, ['3-'], 'Deal damage equal to the die’s value. Roll a die.', 'die', {upgradedSlots:['4-'], exert:true}),
   'kite-shield': warriorCard('Kite Shield', 'uncommon', skill, ['(14)'], 'Gain 8 Block.', 'shield', {upgradedSlots:['(10)']}),
-  'last-stand': warriorCard('Last Stand', 'rare', skill, ['(12)'], 'Survive your next lethal hit or HP loss at 1 HP. This protection cannot stack.', 'heart', {upgradedSlots:['(9)']}),
+  'last-stand': warriorCard('Last Stand', 'rare', skill, ['(12)'], 'Survive your next lethal hit or HP loss at 1 HP. This protection cannot stack. Exhaust.', 'heart', {upgradedSlots:['(9)'],oncePerBattle:true}),
   'lightning-rod': warriorCard('Lightning Rod', 'rare', attack, ['**'], 'While in hand, store HP lost. Deal damage equal to the stored amount, then clear it.', 'spark', {upgradedSlots:[even]}),
   'midnight-charm': warriorCard('Midnight Charm', 'rare', skill, ['(10)'], 'Gain two dice showing 6.', 'die', {upgradedSlots:['(5)'], exert:true}),
   'nail-bat': warriorCard('Nail Bat', 'uncommon', attack, [any], 'Deal damage equal to the die’s value plus 3. Lose 2 HP if in hand at the start of your turn.', 'hammer'),
@@ -100,6 +102,13 @@ function rarityPool(keys) {
   ]));
 }
 
+const retiredWarriorOffers = new Set([
+  'battering-ram','blight','broadsword','candle','chocolate-cookie','claw',
+  'crescent-moon-blade','dagger','detonator','fireworks','iron-shield','kite-shield',
+  'lightning-rod','nail-bat','pea-shooter','polar-star','quarterstaff','rusty-sword',
+  'sine-wave','singularity','snake-eye-charm','thick-skin','toxic-ooze',
+]);
+
 export const pool = rarityPool(Object.keys(cards).filter(key => !Object.hasOwn(warriorCards,key)));
 
 export const characters = {
@@ -110,8 +119,9 @@ export const characters = {
   },
   warrior: {
     name:'Warrior', icon:'shield',
-    starters:['strike','strike','strike','strike','strike','defend','defend','defend','defend','defend'],
-    pool:rarityPool([...Object.keys(warriorCards),'quick','dash','hammer','whirlwind','shields']),
+    starters:['strike','strike','strike','strike','defend','defend','defend','defend','bump','sundering-strike'],
+    pool:rarityPool([...Object.keys(warriorCards).filter(key => !retiredWarriorOffers.has(key)),
+      'quick','dash','hammer','whirlwind','shields']),
   },
 };
 

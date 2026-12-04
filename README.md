@@ -13,7 +13,7 @@ Reloading or choosing **Reset run** in the game menu returns to character select
 ## Campaign
 
 - Choose a character to start on the campaign map. The Ember Knight starts with four Strikes, four Defends, and one Bash.
-- The Warrior starts with five Strikes and five Defends and gains cards from a separate pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
+- The Warrior starts with four Strikes, four Defends, one Bump, and one Sundering Strike and gains cards from a separate pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
 - Strike deals damage and Defend grants Block equal to the die spent. Each upgrade adds 2 to that effect.
 - Both characters start at 48 HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 54 fights, 38 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.

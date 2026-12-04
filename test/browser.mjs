@@ -180,12 +180,22 @@ async function checkGallery(width,height) {
   assert.equal(await radio('knight').isChecked(),false);
   await checkGalleryPool(dialog,'warrior');
   const strike = dialog.locator('[data-card-key="strike"]');
-  const ram = dialog.locator('[data-card-key="battering-ram"]');
+  const starter = key => dialog.locator('.gallery-group').first().locator('[data-card-key="' + key + '"]');
+  const bump = starter('bump');
+  const sundering = starter('sundering-strike');
+  assert.equal(await dialog.locator('[data-card-key]').count(),36);
+  for (const retired of ['battering-ram','kite-shield','sine-wave']) {
+    assert.equal(await dialog.locator('[data-card-key="' + retired + '"]').count(),0);
+  }
   const whirlwind = dialog.locator('[data-card-key="whirlwind"]');
   assert.match(await strike.locator('.card-text').innerText(),/equal to the die’s value\./);
   assert.match(await whirlwind.locator('.card-text').innerText(),/Deal X damage to ALL enemies.*6 damage/s);
-  assert.deepEqual(await ram.locator('.preview-slots .sr-only').allTextContents(),['Matching die','Matching die']);
-  assert.equal(await ram.locator('img').evaluate(node => node.decode().then(() => node.naturalWidth > 0)),true);
+  assert.deepEqual(await bump.locator('.preview-slots .sr-only').allTextContents(),['5 or lower']);
+  assert.match(await bump.locator('.card-text').innerText(),/Increase the die by 1/);
+  assert.match(await sundering.locator('.card-text').innerText(),/1 Vulnerable/);
+  for (const card of [bump,sundering]) {
+    assert.equal(await card.locator('img').evaluate(node => node.decode().then(() => node.naturalWidth > 0)),true);
+  }
 
   if (desktop) {
     await page.keyboard.press('Tab');
@@ -199,12 +209,15 @@ async function checkGallery(width,height) {
   assert.equal(await toggle.isChecked(),true);
   assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
   assert.match(await whirlwind.locator('.card-text').innerText(),/Deal X damage to ALL enemies.*7 damage/s);
-  assert.deepEqual(await ram.locator('.preview-slots .sr-only').allTextContents(),['Even die']);
-  assert.equal(await ram.locator('sup').innerText(),'+');
+  assert.deepEqual(await bump.locator('.preview-slots .sr-only').allTextContents(),['4 or lower']);
+  assert.match(await bump.locator('.card-text').innerText(),/Increase the die by 2/);
+  assert.match(await sundering.locator('.card-text').innerText(),/2 Vulnerable/);
   assert.equal(await dialog.locator('[data-card-key="battle-axe"] sup').count(),0);
   await activate(page,characterButton('knight'));
   assert.equal(await toggle.isChecked(),true);
   await checkGalleryPool(dialog,'knight');
+  assert.equal(await bump.count(),0);
+  assert.equal(await sundering.count(),0);
   assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
   await activate(page,characterButton('warrior'));
   await capture(page,'card-gallery-' + width);
@@ -478,36 +491,42 @@ try {
     await phone.close();
   }
 
-  // Buy Sine Wave and reach a camp before a fight with two 2s on turn three.
+  // Reach an early camp, then play both starter cards in the next battle.
   for (const [up,width,height] of [[false,1280,720],[true,390,844]]) {
-    const page = await open('archetype-check-853',width,height,'warrior');
+    const page = await open('starter-check-62',width,height,'warrior');
     const click = (key,value) => activate(page,action(page,key,value));
-    await buyCard(page,'1,0','1,1','sine-wave');
-    await click('explore','2,0');
+    const card = name => page.locator('[data-hand]').filter({has:page.locator('.card-name').getByText(name,{exact:false})});
+    const loose = value => page.locator('.dice-tray').getByRole('button',{name:'Die ' + value,exact:true}).first();
+    await click('explore','1,0');
+    await click('event','leave');
+    await click('explore','1,1');
     await click('camp',up ? 'upgrade' : 'rest');
-    if (up) {
-      await activate(page,page.getByRole('button',{name:/Sine Wave/}));
-    }
-    await click('explore','-1,1');
-    await click('end-turn');
-    await click('end-turn');
-    const wave = page.locator('[data-hand]').filter({has:page.locator('.card-name').getByText('Sine Wave',{exact:false})});
-    const slot = await wave.getAttribute('data-hand');
-    assert.equal(await wave.locator('.card-name sup').count(),Number(up));
-    assert.match(await wave.locator('.card-text').innerText(),up ? /Increase both dice by 1/ : /Decrease the second by 1/);
-    for (const index of [0,1]) {
-      await activate(page,page.locator('.dice-tray').getByRole('button',{name:'Die 2',exact:true}).first());
-      await click('slot',slot + ',' + index);
-    }
-    await click('play',slot);
-    const pips = await page.locator('.dice-tray .die').evaluateAll(dice => dice.map(die => die.querySelectorAll('i').length));
-    assert.deepEqual(pips,up ? [1,3,3] : [1,3,1]);
+    if (up) await activate(page,page.getByRole('button',{name:/Bump/}));
+    await click('explore','2,0');
+
+    const six = die(page,await loose(6).getAttribute('data-die'));
+    const bump = card('Bump');
+    const bumpIndex = await bump.getAttribute('data-hand');
+    assert.equal(await bump.locator('.card-name sup').count(),Number(up));
+    const rerolls = await action(page,'reroll').innerText();
+    await activate(page,loose(4));
+    await click('slot',bumpIndex + ',0');
+    await click('play',bumpIndex);
+    const faces = await page.locator('.dice-tray .die').evaluateAll(dice => dice.map(die => die.querySelectorAll('i').length));
+    assert.deepEqual(faces,up ? [6,3,6] : [6,3,5]);
+    assert.equal(await action(page,'reroll').innerText(),rerolls);
+
+    const strikeIndex = await card('Sundering Strike').getAttribute('data-hand');
+    await activate(page,six);
+    await click('slot',strikeIndex + ',0');
+    await click('play',strikeIndex);
+    assert.equal(await page.locator('[aria-label="Vulnerable 1"]').count(),1);
     await page.close();
   }
 
   for (const config of [
     {seed:'archetype-check-84',character:'knight',key:'whirlwind',event:'0,-1',shop:'-1,-1',fight:'1,0',width:1280,height:720},
-    {seed:'archetype-check-2326',character:'warrior',key:'anvil-drop',event:'1,0',shop:'2,-1',fight:'3,-2',width:390,height:844},
+    {seed:'starter-check-1582',character:'warrior',key:'anvil-drop',event:'1,0',shop:'2,0',fight:'2,-1',width:390,height:844},
   ]) {
     const {seed,character,key,event,shop,fight,width,height} = config;
     const page = await open(seed,width,height,character);
@@ -591,7 +610,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed combat portraits, enemy intents, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Sine Wave versions, cross-turn locked dice, and both full campaigns.');
+  console.log('Chromium passed combat portraits, enemy intents, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Bump versions, Sundering Strike, cross-turn locked dice, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

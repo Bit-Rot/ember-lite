@@ -904,19 +904,24 @@ export class Game {
       case 'battle-axe': case 'polar-star': this.hit(2 * value); break;
       case 'blight': if (target) target.poison *= 2; break;
       case 'broadsword': this.hit(value + 2 + up); break;
-      case 'buckler': this.block(4); break;
+      case 'buckler': this.block(6 + 2 * up); break;
+      case 'bump': this.addDie(value + 1 + up); break;
+      case 'sundering-strike':
+        this.hit(value);
+        if (value === 6 && target) this.debuffEnemy(target,'vulnerable',1 + up);
+        break;
       case 'candle': this.damagePlayer(1,{piercing:true}); this.addDie(value + (up ? 1 : -1)); break;
       case 'chocolate-cookie': battle.fury++; break;
       case 'claw': case 'toxic-ooze':
         this.hit(value);
         if (target) this.debuffEnemy(target,'poison',key === 'claw' ? 1 : value === 6 ? 2 + up : 0);
         break;
-      case 'copper-shield': this.block(2 * (value + up)); break;
+      case 'copper-shield': this.block((2 + up) * value); break;
       case 'crescent-moon-blade':
         if (battle.turn % 2 === 0) this.hit(value + 2 * up);
         else this.block(value + 2 * up);
         break;
-      case 'crystal-sword': this.hit(3 * value); break;
+      case 'crystal-sword': this.hit((2 + up) * value); break;
       case 'dagger': this.hit(value + up); break;
       case 'detonator': if (target?.poison) this.hit(target.poison); break;
       case 'fireworks': {

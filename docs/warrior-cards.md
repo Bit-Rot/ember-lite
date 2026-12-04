@@ -1,10 +1,19 @@
 # Warrior card record
 
-The Warrior has 55 cards in the offer pool. The catalog below records the existing equipment adaptations, followed by the Warrior archetype additions. The removal list records the earlier catalog cuts.
+The Warrior has 32 cards in the offer pool.
 
-## Keep
+## Starting deck
 
-The **Before** entry records the source description and its upgrade. The **After** entry records the playable base and upgraded versions. Upgrade placeholders are marked for manual editing.
+Four Strikes, four Defends, Bump, and Sundering Strike.
+
+| Card | Base | Upgrade |
+| --- | --- | --- |
+| Bump | Accepts 5 or less. Increase the die by 1. | Accepts 4 or less. Increase the die by 2. |
+| Sundering Strike | Any die. Deal damage equal to its value. On a 6, apply 1 Vulnerable. | Apply 2 Vulnerable on a 6. |
+
+## Equipment adaptations
+
+The **Before** entry records the source description and its upgrade. The **After** entry records the Ember Odds adaptation. The offer-pool removals are listed separately below. Upgrade placeholders are marked for manual editing.
 
 ### Battering Ram
 
@@ -33,8 +42,8 @@ The **Before** entry records the source description and its upgrade. The **After
 ### Buckler
 
 - **Before** `[(7)]` Gain 4 Shield. **Upgrade** `[(5)]` Same effect.
-- **After** `[(7)]` Gain 4 Block.
-- **After upgrade** `[(5)]` Gain 4 Block.
+- **After** `[(4)]` Gain 6 Block.
+- **After upgrade** `[(4)]` Gain 8 Block.
 
 ### Candle
 
@@ -58,7 +67,7 @@ The **Before** entry records the source description and its upgrade. The **After
 
 - **Before** `[*]` Gain Shield equal to twice the die's value. Once per battle. **Upgrade** Add 1 to the die's value before doubling it.
 - **After** `[*]` Gain Block equal to twice the die’s value. Exhaust.
-- **After upgrade** `[*]` Add 1 to the die’s value, then gain twice that much Block. Exhaust.
+- **After upgrade** `[*]` Gain Block equal to triple the die’s value. Exhaust.
 
 ### Crescent Moon Blade
 
@@ -69,8 +78,8 @@ The **Before** entry records the source description and its upgrade. The **After
 ### Crystal Sword
 
 - **Before** `[5-]` Deal damage equal to triple the die's value. Once per battle. **Upgrade** Uses one equipment space instead of two.
-- **After** `[5-]` Deal damage equal to triple the die’s value. Exhaust.
-- **Upgrade placeholder** `[5-]` **Same as base.**
+- **After** `[*]` Deal damage equal to twice the die’s value. Exhaust.
+- **After upgrade** `[*]` Deal damage equal to triple the die’s value. Exhaust.
 
 ### Dagger
 
@@ -117,8 +126,8 @@ The **Before** entry records the source description and its upgrade. The **After
 ### Last Stand
 
 - **Before** `[(12)]` Survive the next lethal hit at 1 HP. This protection cannot stack. **Upgrade** `[(9)]` Same effect.
-- **After** `[(12)]` Survive your next lethal hit or HP loss at 1 HP. This protection cannot stack.
-- **After upgrade** `[(9)]` Survive your next lethal hit or HP loss at 1 HP. This protection cannot stack.
+- **After** `[(12)]` Survive your next lethal hit or HP loss at 1 HP. This protection cannot stack. Exhaust.
+- **After upgrade** `[(9)]` Survive your next lethal hit or HP loss at 1 HP. This protection cannot stack. Exhaust.
 
 ### Lightning Rod
 
@@ -245,12 +254,18 @@ The Warrior shares Dash, Hammer Time, Quick Strike, Shields Up, and Whirlwind
 with the Ember Knight. Whirlwind’s Stackable socket keeps committed sixes
 between turns. Each six adds 6 damage to the next cast, or 7 when upgraded.
 
-## Remove
+## Retired from Warrior offers
+
+Battering Ram, Blight, Broadsword, Candle, Chocolate Cookie, Claw, Crescent
+Moon Blade, Dagger, Detonator, Fireworks, Iron Shield, Kite Shield, Lightning
+Rod, Nail Bat, Pea Shooter, Polar Star, Quarterstaff, Rusty Sword, Sine Wave,
+Singularity, Snake Eye Charm, Thick Skin, and Toxic Ooze.
+
+## Earlier catalog cuts
 
 - **Battle Cry** Applies Weaken.
 - **Boomerang** Removed from the Warrior pool.
 - **Boxing Gloves** Removed from the Warrior pool.
-- **Bump** The upgrade specifies two uses per turn.
 - **Capacitor** Deals shock damage and applies Shock.
 - **Counter Spell** Checks enemy rolls and applies Lock. The upgrade specifies two uses per turn.
 - **Disco Ball** Checks enemy rolls. The upgrade specifies two uses per turn.

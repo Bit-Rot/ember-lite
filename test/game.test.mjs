@@ -200,13 +200,21 @@ function cast(game, index, ...faces) {
 test('Warrior starters, rewards, shops, events and transforms use their own pool', () => {
   const game = new Game(seededRandom('warrior-pool'),'warrior');
   assert.equal(game.phase,'map');
-  assert.deepEqual(game.deck.map(card => card.key),[...Array(5).fill('strike'),...Array(5).fill('defend')]);
-  assert.deepEqual(Object.values(game.pool).map(tier => tier.length),[19,22,14]);
-  assert.equal(new Set(warriorKeys).size,55);
-  for (const key of ['boomerang','boxing-gloves','sword','target-shield']) {
-    assert.ok(!warriorKeys.includes(key));
-  }
+  assert.deepEqual(game.deck.map(card => card.key),[
+    ...Array(4).fill('strike'),...Array(4).fill('defend'),'bump','sundering-strike',
+  ]);
+  assert.deepEqual(Object.values(game.pool).map(tier => tier.length),[11,10,11]);
+  assert.equal(new Set(warriorKeys).size,32);
   const knightOffers = Object.values(characters.knight.pool).flat();
+  const retired = [
+    'battering-ram','blight','broadsword','candle','chocolate-cookie','claw','crescent-moon-blade',
+    'dagger','detonator','fireworks','iron-shield','kite-shield','lightning-rod','nail-bat','pea-shooter',
+    'polar-star','quarterstaff','rusty-sword','sine-wave','singularity','snake-eye-charm','thick-skin','toxic-ooze',
+  ];
+  for (const key of [...retired,'boomerang','boxing-gloves','sword','target-shield','bump','sundering-strike']) {
+    assert.ok(!warriorKeys.includes(key),key);
+    assert.ok(!knightOffers.includes(key),key);
+  }
   assert.deepEqual(knightOffers.filter(key => warriorKeys.includes(key)).sort(),['dash','hammer','quick','shields','whirlwind']);
   const inPool = keys => assert.ok(keys.every(key => warriorKeys.includes(key)));
   for (const source of ['normal','elite','event']) {
@@ -215,6 +223,14 @@ test('Warrior starters, rewards, shops, events and transforms use their own pool
   }
   game.stockShop();
   inPool(game.shop.options.filter(item => item.kind === 'card').map(item => item.key));
+  for (const action of ['event-uncommon','event-common','event-reward']) {
+    game.phase = 'event';
+    game.event = {options:[['Choose a card','',action]]};
+    game.eventOffers = new Map();
+    assert.equal(game.takeEvent(action),true);
+    inPool(game.choice.options);
+    assert.equal(game.cancelChoice(),true);
+  }
   game.phase = 'event';
   game.event = {options:[['Transform','','event-transform']]};
   game.eventOffers = new Map();
@@ -250,9 +266,75 @@ test('all kept Warrior cards and upgrades resolve a gameplay effect', () => {
       assert.ok(battle.dice.every(die => die.value >= 1 && die.value <= 6),key);
     }
   }
-  for (const key of ['battle-axe','crystal-sword','nail-bat','rusty-sword']) {
-    assert.equal(cards[key].text,cards[key].upgraded);
-    assert.deepEqual(cards[key].slots,cards[key].upgradedSlots);
+  const axe = cards['battle-axe'];
+  assert.equal(axe.text,axe.upgraded);
+  assert.deepEqual(axe.slots,axe.upgradedSlots);
+});
+
+test('Bump accepts its face limit and returns one die without triggering a reroll', () => {
+  for (const [up,limit,increment] of [[false,5,1],[true,4,2]]) {
+    for (const input of [1,limit]) {
+      const {game,battle,enemy} = warriorBattle(['bump',up]);
+      const [tooHigh] = dice(game,limit+1);
+      assert.equal(game.placeDie(tooHigh.id,0,0),false);
+      battle.powers.flint = 3;
+      cast(game,0,input);
+      assert.deepEqual(battle.dice.map(die => die.value),[input+increment]);
+      assert.equal(battle.rerolls,1);
+      assert.equal(enemy.hp,100);
+    }
+  }
+});
+
+test('Sundering Strike deals face damage before applying its six-only Vulnerable', () => {
+  for (const up of [false,true]) {
+    for (const face of [1,5,6]) {
+      const {game,enemy} = warriorBattle(['sundering-strike',up]);
+      cast(game,0,face);
+      assert.equal(enemy.hp,100-face);
+      assert.equal(enemy.vulnerable,face === 6 ? 1+Number(up) : 0);
+    }
+  }
+});
+
+test('Buckler uses countdown four, and Copper Shield and Crystal Sword exhaust with their new multipliers', () => {
+  for (const up of [false,true]) {
+    const buckler = warriorBattle(['buckler',up]);
+    assert.equal(buckler.game.remaining(buckler.battle.hand[0]),4);
+    cast(buckler.game,0,1,3);
+    assert.equal(buckler.battle.block,up ? 8 : 6);
+
+    for (const face of [1,6]) {
+      const copper = warriorBattle(['copper-shield',up]);
+      cast(copper.game,0,face);
+      assert.equal(copper.battle.block,face*(up ? 3 : 2));
+      assert.deepEqual(copper.battle.exhaust.map(card => card.key),['copper-shield']);
+
+      const crystal = warriorBattle(['crystal-sword',up]);
+      cast(crystal.game,0,face);
+      assert.equal(crystal.enemy.hp,100-face*(up ? 3 : 2));
+      assert.deepEqual(crystal.battle.exhaust.map(card => card.key),['crystal-sword']);
+    }
+  }
+});
+
+test('Last Stand exhausts and its buff survives a turn before preventing one lethal loss', () => {
+  for (const up of [false,true]) {
+    const {game,battle} = warriorBattle(['last-stand',up],['last-stand',up]);
+    const first = battle.hand[0];
+    assert.equal(game.remaining(first),up ? 9 : 12);
+    cast(game,0,6,up ? 3 : 6);
+    assert.ok(battle.exhaust.some(card => card.id === first.id));
+    assert.equal(battle.survive,true);
+    cast(game,1,6,up ? 3 : 6);
+    assert.equal(battle.exhaust.length,2);
+    game.endTurn();
+    assert.equal(battle.survive,true);
+    game.damagePlayer(100,{piercing:true});
+    assert.equal(game.hp,1);
+    assert.equal(battle.survive,false);
+    game.damagePlayer(1,{piercing:true});
+    assert.equal(game.hp,0);
   }
 });
 

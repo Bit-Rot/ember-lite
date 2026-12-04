@@ -97,9 +97,14 @@ function rate(game, plan) {
     return sum + Math.min(net,foe.hp) + (net >= foe.hp ? 8 : 0);
   },0);
   const shield = amount => Math.min(Math.max(0,amount + battle.dexterity),Math.max(0,incoming - battle.block)) * .78;
+  // Cast spare Defends to draw into an attack on the next turn.
+  const redraw = battle.draw.length + battle.discard.length > 0 &&
+    !battle.hand.some(entry => entry && cards[entry.key]?.type === 'attack') ? .85 : 0;
   if (partial) return .72 - 2 * burn;
   const values = {
-    strike:() => hit(face+2*up), defend:() => shield(face+2*up), bash:() => hit(6+2*up)+2,
+    strike:() => hit(face+2*up), defend:() => Math.max(redraw,shield(face+2*up)), bash:() => hit(6+2*up)+2,
+    bump:() => (face + 1 + up === 6 ? 2.7 : 1.5) + up,
+    'sundering-strike':() => hit(face)+(face === 6 ? 2+up : 0),
     splitter:() => 5.5+face/4, hammer:() => hit(12+3*up), sand:() => 4.8+shield(2+2*up),
     balanced:() => hit(3+2*up)+shield(3+2*up), lucky:() => 4.1, uppercut:() => hit(1,3+up),
     jab:() => hit(3+2*up)+Math.min(7,2.6*(battle.dice.length-1)), quick:() => hit(6+2*up)+1,
@@ -121,11 +126,11 @@ function rate(game, plan) {
     'siege-engine':() => hit(12)+shield(12), spillover:() => 8, watchtower:() => 10,
     'battering-ram':() => hit(2*battle.block), 'battle-axe':() => hit(2*face),
     blight:() => target.poison * 2,
-    broadsword:() => hit(face+2+up), buckler:() => shield(4), candle:() => -.5,
+    broadsword:() => hit(face+2+up), buckler:() => shield(6+2*up), candle:() => -.5,
     'chocolate-cookie':() => 9, claw:() => hit(face)+1.7,
-    'copper-shield':() => shield(2*(face+up)),
+    'copper-shield':() => shield((2+up)*face),
     'crescent-moon-blade':() => battle.turn % 2 ? shield(face+2*up) : hit(face+2*up),
-    'crystal-sword':() => hit(3*face), dagger:() => hit(face+up), detonator:() => hit(target.poison),
+    'crystal-sword':() => hit((2+up)*face), dagger:() => hit(face+up), detonator:() => hit(target.poison),
     fireworks:() => hit((target.poison+target.weak+target.vulnerable+target.strength+target.block)*(1+up)),
     'half-moon-charm':() => up ? 10 : 6, 'iron-shield':() => shield(face+up),
     'juggling-ball':() => hit(face)+5, 'kite-shield':() => shield(8),
