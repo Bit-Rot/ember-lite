@@ -233,14 +233,15 @@ The **Before** entry records the source description and its upgrade. The **After
 | Layered Plate | Two 6s. Gain 6 Plating. Exhaust. | Two dice of 5 or higher. |
 | Loaded Forge | One 6. Casts that spend a 6 grant 1 reroll for the rest of combat. Exhaust. | Gain 2 rerolls per qualifying cast. |
 | Ratchet Guard | Free. Bank 1 Block per reroll. Gain and clear the stored amount on cast. | Bank 2 Block per reroll. |
-| Shieldbreaker | Any die. Deal 7 damage and gain Block equal to the enemy Block removed. | Deal 10 damage. |
+| Shieldbreaker | Any die. Deal damage equal to the die’s value plus 2. Gain Block equal to the enemy Block removed. | Add 4 to the die’s value instead. |
 | Siege Engine | Two countdowns of 8. Deal 12 damage and gain 12 Block. | Two countdowns of 6. |
 | Spillover | Countdown 10. Excess countdown pips damage all enemies for the rest of combat. Exhaust. | Countdown 6. |
 | Watchtower | Countdown 10. Completed countdowns grant 3 Block for the rest of combat. Exhaust. | Gain 4 Block per completion. |
 
 The Warrior shares Dash, Hammer Time, Quick Strike, Shields Up, and Whirlwind
-with the Ember Knight. Dash accepts even dice and Quick Strike accepts odd dice. Whirlwind’s Stackable socket keeps committed sixes
-between turns. Each six adds 6 damage to the next cast, or 7 when upgraded.
+with the Ember Knight. Dash and Quick Strike take dice showing 4 or higher.
+Whirlwind’s Stackable socket keeps committed sixes between turns. Each
+committed six adds a separate hit against every enemy for 6 damage, or 7 when upgraded.
 
 ## Retired from Warrior offers
 

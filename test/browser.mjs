@@ -187,8 +187,13 @@ async function checkGallery(width,height) {
     assert.equal(await dialog.locator('[data-card-key="' + retired + '"]').count(),0);
   }
   const whirlwind = dialog.locator('[data-card-key="whirlwind"]');
+  const shieldbreaker = dialog.locator('[data-card-key="shieldbreaker"]');
+  for (const key of ['quick','dash']) {
+    assert.deepEqual(await dialog.locator('[data-card-key="' + key + '"] .preview-slots .sr-only').allTextContents(),['4 or higher']);
+  }
   assert.match(await strike.locator('.card-text').innerText(),/equal to the die’s value\./);
-  assert.match(await whirlwind.locator('.card-text').innerText(),/Deal X damage to ALL enemies.*6 damage/s);
+  assert.match(await whirlwind.locator('.card-text').innerText(),/Deal 6 damage X times to ALL enemies.*committed sixes/s);
+  assert.match(await shieldbreaker.locator('.card-text').innerText(),/die’s value plus 2/);
   assert.deepEqual(await bump.locator('.preview-slots .sr-only').allTextContents(),['5 or lower']);
   assert.match(await bump.locator('.card-text').innerText(),/Increase the die by 1/);
   assert.match(await sundering.locator('.card-text').innerText(),/1 Vulnerable/);
@@ -207,7 +212,8 @@ async function checkGallery(width,height) {
   }
   assert.equal(await toggle.isChecked(),true);
   assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
-  assert.match(await whirlwind.locator('.card-text').innerText(),/Deal X damage to ALL enemies.*7 damage/s);
+  assert.match(await whirlwind.locator('.card-text').innerText(),/Deal 7 damage X times to ALL enemies.*committed sixes/s);
+  assert.match(await shieldbreaker.locator('.card-text').innerText(),/die’s value plus 4/);
   assert.deepEqual(await bump.locator('.preview-slots .sr-only').allTextContents(),['5 or higher']);
   assert.equal(await bump.getByText('Reusable 1',{exact:true}).count(),1);
   assert.match(await bump.locator('.card-text').innerText(),/Increase the die by 2/);
@@ -578,7 +584,7 @@ try {
     if (width === 1280) {
       await drag(page,locked,roll);
       assert.equal(await page.locator('.die-ghost').count(),0);
-      assert.match(await card.locator('.card-text').innerText(),/Deal 6 damage to ALL enemies/);
+      assert.match(await card.locator('.card-text').innerText(),/Deal 6 damage 1 time to ALL enemies/);
     } else {
       const rect = await locked.boundingBox();
       await page.touchscreen.tap(rect.x + rect.width/2,rect.y + rect.height/2);
@@ -590,7 +596,7 @@ try {
     await activate(page,loose);
     await activate(page,action(page,'slot',index + ',' + (key === 'whirlwind' ? '0' : '1')));
     assert.equal(await card.locator('[data-locked-die]').count(),2);
-    if (key === 'whirlwind') assert.match(await card.locator('.card-text').innerText(),/Deal 12 damage to ALL enemies/);
+    if (key === 'whirlwind') assert.match(await card.locator('.card-text').innerText(),/Deal 6 damage 2 times to ALL enemies/);
     await noHorizontalOverflow(page);
     await capture(page,'locked-' + key + '-' + width);
     await activate(page,action(page,'play',index));

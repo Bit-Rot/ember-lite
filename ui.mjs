@@ -114,7 +114,10 @@ function slotLabel(rule) {
 function cardText(instance,inCombat) {
   const spec = cards[instance.key];
   const text = instance.up && !instance.dampened ? spec.upgraded : spec.text;
-  if (inCombat && instance.key === 'whirlwind') return text.replace('X',game.whirlwindDamage(instance));
+  if (inCombat && instance.key === 'whirlwind') {
+    const hits = game.whirlwindHits(instance);
+    return text.replace('X times',hits === 1 ? '1 time' : hits + ' times');
+  }
   if (inCombat && instance.key === 'ratchet-guard') return text.replace('X',game.ratchetBlock(instance));
   return text;
 }

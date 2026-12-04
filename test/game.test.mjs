@@ -272,13 +272,14 @@ test('all kept Warrior cards and upgrades resolve a gameplay effect', () => {
   assert.deepEqual(axe.slots,axe.upgradedSlots);
 });
 
-test('Quick Strike takes odd dice and Dash takes even dice at both levels', () => {
+test('Quick Strike and Dash take 4 or higher at both levels', () => {
   for (const up of [false,true]) {
-    for (const [key,accepted,rejected] of [['quick',5,6],['dash',6,5]]) {
+    for (const key of ['quick','dash']) {
       const {game,battle,enemy} = warriorBattle([key,up]);
-      const [wrong] = dice(game,rejected);
-      assert.equal(game.placeDie(wrong.id,0,0),false);
-      cast(game,0,accepted);
+      const inputs = dice(game,1,2,3,4,5,6);
+      const accepted = inputs.filter(die => game.canPlace(die.id,0,0)).map(die => die.value);
+      assert.deepEqual(accepted,[4,5,6],key);
+      cast(game,0,4);
       const amount = up ? 8 : 6;
       assert.equal(enemy.hp,key === 'quick' ? 100 - amount : 100);
       assert.equal(battle.block,key === 'dash' ? amount : 0);
@@ -570,11 +571,15 @@ test('Whirlwind can be upgraded at a campfire in either character’s pool', () 
     game.startBattle('sludge');
     const hand = game.battle.hand[0];
     assert.ok(game.placeDie(game.addDie(6).id,0,0));
-    assert.equal(game.whirlwindDamage(hand),7);
+    assert.equal(game.whirlwindHits(hand),1);
+    const enemy = game.battle.enemies[0];
+    const hp = enemy.hp;
+    assert.ok(game.play(0));
+    assert.equal(enemy.hp,hp-7);
   }
 });
 
-test('Anvil Drop uses sixes committed on different turns and Whirlwind stacks one hit per enemy', () => {
+test('Anvil Drop uses sixes committed on different turns and Whirlwind hits each enemy once per stacked six', () => {
   for (const up of [false,true]) {
     const {game,battle,enemy} = warriorBattle(['anvil-drop',up],['whirlwind',up]);
     const other = game.makeEnemy('sludge',1);
@@ -589,7 +594,7 @@ test('Anvil Drop uses sixes committed on different turns and Whirlwind stacks on
     assert.equal(game.placeDie(wrong.id,wave,0),false);
     assert.equal(game.reroll(first.id),false);
     assert.equal(game.play(anvil),false);
-    assert.equal(game.whirlwindDamage(battle.hand[wave]),up ? 7 : 6);
+    assert.equal(game.whirlwindHits(battle.hand[wave]),1);
     game.endTurn();
     assert.equal(battle.hand[anvil].sockets[0][0],first);
     assert.equal(battle.hand[wave].sockets[0][0],stack);
@@ -602,10 +607,13 @@ test('Anvil Drop uses sixes committed on different turns and Whirlwind stacks on
     assert.equal(enemy.hp,up ? 60 : 68);
     assert.equal(battle.block,6);
     battle.strength = 2;
-    assert.equal(game.whirlwindDamage(battle.hand[wave]),up ? 21 : 18);
+    other.powers.capHit = 5;
+    other.block = 4;
+    assert.equal(game.whirlwindHits(battle.hand[wave]),3);
     assert.ok(game.play(wave));
-    assert.equal(other.hp,up ? 77 : 80);
-    assert.equal(enemy.hp,up ? 37 : 48);
+    assert.equal(other.hp,89);
+    assert.equal(other.block,0);
+    assert.equal(enemy.hp,up ? 33 : 44);
   }
 });
 
@@ -675,6 +683,21 @@ test('Spillover uses effective countdown pips with Chemical X and damages every 
   assert.equal(other.hp,94);
 });
 
+test('Shieldbreaker adds to the die’s value and gains Block from the amount removed', () => {
+  for (const up of [false,true]) {
+    for (const [face,enemyBlock] of [[1,7],[6,3]]) {
+      const {game,battle,enemy} = warriorBattle(['shieldbreaker',up]);
+      enemy.block = enemyBlock;
+      cast(game,0,face);
+      const damage = face + (up ? 4 : 2);
+      const removed = Math.min(enemyBlock,damage);
+      assert.equal(enemy.hp,100 - damage + removed);
+      assert.equal(enemy.block,enemyBlock - removed);
+      assert.equal(battle.block,removed);
+    }
+  }
+});
+
 test('Block payoffs debit exact Block, capture the block removed by a hit and keep free Cut on Exert', () => {
   const {game,battle,enemy} = warriorBattle(['iron-charge',true],['guarded-cut',true],['shieldbreaker',true],
     ['shield-bash',true],['brace',true],['shields',true]);
@@ -701,7 +724,7 @@ test('Block payoffs debit exact Block, capture the block removed by a hit and ke
   enemy.block = 5;
   cast(game,index('shieldbreaker'),1);
   assert.equal(enemy.block,3);
-  assert.equal(enemy.hp,61);
+  assert.equal(enemy.hp,66);
   assert.equal(battle.block,17);
   cast(game,index('shields'),2);
   game.endTurn();

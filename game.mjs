@@ -397,8 +397,8 @@ export class Game {
     return Math.max(0,countdownTarget(hand,index) - hand.progress[index]);
   }
 
-  whirlwindDamage(hand) {
-    return hand.sockets[0].length * (upgraded(hand) ? 7 : 6);
+  whirlwindHits(hand) {
+    return hand.sockets[0].length;
   }
 
   ratchetBlock(hand) {
@@ -775,7 +775,7 @@ export class Game {
       secondInput:hand.sockets[1]?.[0],
       rodCharge:battle.rodCharge.get(hand.id) ?? 0,
       currentBlock:battle.block,
-      whirlwindDamage:hand.key === 'whirlwind' ? this.whirlwindDamage(hand) : 0,
+      whirlwindHits:hand.key === 'whirlwind' ? this.whirlwindHits(hand) : 0,
       ratchetBlock:this.ratchetBlock(hand),
     };
     const rerolls = hand.sockets.some(socket => socket.some(die => die.value === 6)) ? battle.powers.loaded : 0;
@@ -867,7 +867,7 @@ export class Game {
       case 'dash': this.block(6 + 2 * up); battle.rerolls += 1 + up; break;
       case 'immolate': this.damagePlayer(1,{piercing:true}); this.hit(5 + 2 * up, 1, true); break;
       case 'increment': this.addDie(value + 1); break;
-      case 'whirlwind': this.hit(activation.whirlwindDamage,1,true); break;
+      case 'whirlwind': this.hit(6 + up,activation.whirlwindHits,true); break;
       case 'reset': {
         const candidates = battle.hand.map((card, i) => card && !card.obstruction && i !== index ? i : -1).filter(i => i >= 0);
         if (candidates.length) battle.pending = {candidates, selected:new Set(), min:up ? 0 : 1, max:1 + up};
@@ -905,7 +905,7 @@ export class Game {
       case 'loaded-forge': battle.powers.loaded += 1 + up; break;
       case 'ratchet-guard': if (ratchetBlock) this.block(ratchetBlock); break;
       case 'shieldbreaker': {
-        const removed = this.hit(7 + 3 * up);
+        const removed = this.hit(value + 2 + 2 * up);
         if (removed) this.block(removed);
         break;
       }
