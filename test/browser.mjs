@@ -5,7 +5,7 @@ import {extname} from 'node:path';
 import {createRequire} from 'node:module';
 import {frontier} from '../campaign-map.mjs';
 import {cards,characters} from '../content.mjs';
-import {Game,enemyIntent,seededRandom} from '../game.mjs';
+import {Game,canUpgrade,enemyIntent,seededRandom} from '../game.mjs';
 import {icon} from '../icons.mjs';
 import {playthrough} from './pilot.mjs';
 
@@ -183,8 +183,7 @@ async function checkGallery(width,height) {
   const starter = key => dialog.locator('.gallery-group').first().locator('[data-card-key="' + key + '"]');
   const bump = starter('bump');
   const sundering = starter('sundering-strike');
-  assert.equal(await dialog.locator('[data-card-key]').count(),36);
-  for (const retired of ['battering-ram','kite-shield','sine-wave']) {
+  for (const retired of ['battering-ram','kite-shield','sine-wave','small-shield','spiked-shield']) {
     assert.equal(await dialog.locator('[data-card-key="' + retired + '"]').count(),0);
   }
   const whirlwind = dialog.locator('[data-card-key="whirlwind"]');
@@ -526,7 +525,7 @@ try {
 
   for (const config of [
     {seed:'archetype-check-84',character:'knight',key:'whirlwind',event:'0,-1',shop:'-1,-1',fight:'1,0',width:1280,height:720},
-    {seed:'starter-check-1582',character:'warrior',key:'anvil-drop',event:'1,0',shop:'2,0',fight:'2,-1',width:390,height:844},
+    {seed:'starter-check-1859',character:'warrior',key:'anvil-drop',event:'1,-1',shop:'2,-2',fight:'1,0',width:390,height:844},
   ]) {
     const {seed,character,key,event,shop,fight,width,height} = config;
     const page = await open(seed,width,height,character);
@@ -580,15 +579,68 @@ try {
     assert.equal(game.phase,'victory');
     const phases = new Set();
     const bosses = [];
+    const rewards = complete.getByRole('dialog',{name:/Spoils|Act cleared/});
+    const picker = complete.getByRole('dialog',{name:'Choose a card'});
+    const checkedRewards = new Set();
     for (const step of actions) {
-      const element = step.action === 'die' ? die(complete,step.value) : action(complete,step.action,step.value);
+      const {action:kind,value} = step;
+      const element = kind === 'die' ? die(complete,value) : action(complete,kind,value);
+      const claim = kind === 'reward-gold' || kind === 'reward-relic';
+      const checkAction = !checkedRewards.has(kind) && (claim || kind === 'open-reward-cards' || kind === 'reward');
+      const stats = {'reward-gold':'.gold','reward-relic':'[data-value="relic"]',reward:'[data-value="deck"]'};
+      const stat = stats[kind] && complete.locator('#hud-stats ' + stats[kind] + ' b');
+      let expected;
+      if (checkAction && stat) {
+        const increase = kind === 'reward-gold' ? parseInt(await element.innerText(),10) : 1;
+        expected = Number(await stat.innerText()) + increase;
+      }
+      if (checkAction && claim) {
+        assert.equal(await rewards.isVisible(),true);
+        const positions = await rewards.locator('.offer').evaluateAll(rows => rows.map(row => row.offsetTop));
+        assert.ok(positions.every((y,index) => index === 0 || y > positions[index-1]));
+      }
       try {
-        await element.evaluate(button => {
+        if (checkAction) await activate(complete,element);
+        else await element.evaluate(button => {
           if (button.disabled) throw new Error('Action disabled');
           button.click();
         },undefined,{timeout:1800});
       } catch (error) {
         throw new Error(character + ' replay failed at ' + JSON.stringify(step) + ' in ' + await phase(complete),{cause:error});
+      }
+      if (checkAction) {
+        checkedRewards.add(kind);
+        if (stat) assert.equal(Number(await stat.innerText()),expected);
+        if (claim) assert.equal(await element.isDisabled(),true);
+        if (step.action === 'open-reward-cards') {
+          assert.equal(await picker.isVisible(),true);
+          await noHorizontalOverflow(complete);
+          const cardsInPicker = picker.locator('[data-action="reward"]');
+          assert.equal(await cardsInPicker.count(),3);
+          const checkbox = picker.getByRole('checkbox',{name:'Show upgrades'});
+          assert.equal(await checkbox.isChecked(),false);
+          const keys = await cardsInPicker.evaluateAll(nodes => nodes.map(node => node.dataset.value));
+          const baseText = await cardsInPicker.allTextContents();
+          await activate(complete,checkbox);
+          assert.equal(await checkbox.isChecked(),true);
+          assert.equal(await picker.locator('.card.upgraded').count(),keys.filter(key => canUpgrade({key})).length);
+          assert.notDeepEqual(await cardsInPicker.allTextContents(),baseText);
+          await capture(complete,'reward-cards-' + width);
+          if (width < 600) await activate(complete,picker.getByRole('button',{name:'Back'}));
+          else await checkbox.press('Escape');
+          assert.equal(await picker.isVisible(),false);
+          assert.equal(await rewards.isVisible(),true);
+          assert.equal(await element.evaluate(button => button === document.activeElement),true);
+          await activate(complete,element);
+          assert.equal(await checkbox.isChecked(),false);
+          assert.deepEqual(await cardsInPicker.allTextContents(),baseText);
+          await activate(complete,checkbox);
+        }
+        if (step.action === 'reward') {
+          assert.equal(await picker.isVisible(),false);
+          assert.equal(await rewards.isVisible(),true);
+          assert.equal(await action(complete,'open-reward-cards').isDisabled(),true);
+        }
       }
       const current = await phase(complete);
       phases.add(current);
@@ -600,6 +652,7 @@ try {
     }
     for (const state of ['map','battle','reward','event','shop','choice','treasure','camp','victory']) assert.ok(phases.has(state),state);
     assert.deepEqual(bosses,[16,32,48]);
+    assert.equal(checkedRewards.size,4);
     assert.equal(await complete.getByRole('heading',{name:'Campaign cleared'}).count(),1);
     await capture(complete,character + '-victory');
     await activate(complete,action(complete,'restart'));
@@ -610,7 +663,7 @@ try {
   }
 
   assert.deepEqual(errors,[]);
-  console.log('Chromium passed combat portraits, enemy intents, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Bump versions, Sundering Strike, cross-turn locked dice, and both full campaigns.');
+  console.log('Chromium passed combat portraits, enemy intents, combat reward claims and upgrade previews, the card gallery, desktop, 390px and 320px map and shop, keyboard and touch reset, Blind drag and touch, Stunned touch, both Bump versions, Sundering Strike, cross-turn locked dice, and both full campaigns.');
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

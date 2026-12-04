@@ -578,6 +578,14 @@ dialog {
 dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 16px; }
 .icon-button { display: grid; place-items: center; width: 35px; height: 35px; border: 1px solid #825f49; border-radius: 5px; background: #322720; }
+#combat-rewards { width: min(94vw,450px); }
+#reward-heal { margin: 0 0 12px; color: #d7c5a6; }
+#card-reward .upgrade-toggle { margin-bottom: 10px; }
+#reward-cards .preview-slots { flex-wrap: wrap; }
+@media (max-width: 440px) {
+  #reward-cards .card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+
 .inspect-empty { color: #d8c4a6; }
 
 #card-gallery[open] {
@@ -598,14 +606,14 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
   padding-top: 4px;
   font-size: 14px;
 }
-.gallery-upgrade {
+.upgrade-toggle {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 35px;
   cursor: pointer;
 }
-.gallery-upgrade input { margin: 0; accent-color: var(--amber); }
+.upgrade-toggle input { margin: 0; accent-color: var(--amber); }
 .gallery-scroll {
   min-height: 0;
   overflow: auto;

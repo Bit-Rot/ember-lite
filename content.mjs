@@ -63,9 +63,7 @@ const warriorCards = {
   'sine-wave': warriorCard('Sine Wave', 'uncommon', skill, ['**'], 'Increase the first die by 1. Decrease the second by 1. A 7 splits into a 6 and a 1. A 0 disappears.', 'split', {upgrade:'Increase both dice by 1. Each 7 splits into a 6 and a 1.', exert:true}),
   singularity: warriorCard('Singularity', 'uncommon', skill, ['3+'], 'Turn the die into a 1.', 'die', {upgradedSlots:['2+'], exert:true, reusable:true}),
   slingshot: warriorCard('Slingshot', 'common', attack, ['1'], 'Deal 1 damage. Roll a die.', 'blade', {upgradedSlots:['2-'], exert:true}),
-  'small-shield': warriorCard('Small Shield', 'common', skill, ['3-'], 'Gain Block equal to the die’s value.', 'shield', {upgrade:'Gain Block equal to the die’s value plus 1.'}),
   'snake-eye-charm': warriorCard('Snake Eye Charm', 'uncommon', skill, ['(6)'], 'Gain two dice showing 1.', 'die', {upgradedSlots:['(3)'], exert:true}),
-  'spiked-shield': warriorCard('Spiked Shield', 'common', attack, ['5-'], 'On an even die, deal damage equal to its value. On an odd die, gain that much Block.', 'shield', {upgradedSlots:[any]}),
   'thick-skin': warriorCard('Thick Skin', 'uncommon', skill, ['3-'], 'Gain Block equal to the die’s value. Return the die.', 'shield', {upgrade:'Gain Block equal to the die’s value. Gain 1 Reduce. Return the die.', exert:true}),
   'toxic-ooze': warriorCard('Toxic Ooze', 'common', attack, [any], 'Deal damage equal to the die’s value. On a 6, apply 2 Poison.', 'sap', {upgrade:'Deal damage equal to the die’s value. On a 6, apply 3 Poison.'}),
 };

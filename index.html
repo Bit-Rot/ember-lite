@@ -28,6 +28,20 @@
     <main id="room"></main>
   </div>
   <div id="announcer" class="sr-only" role="status" aria-live="polite"></div>
+  <dialog id="combat-rewards" aria-labelledby="rewards-title">
+    <div class="dialog-heading"><h2 id="rewards-title" tabindex="-1"></h2></div>
+    <p id="reward-heal" hidden>Fully healed.</p>
+    <div class="offer-list" id="reward-offers"></div>
+    <div class="scene-footer">
+      <button type="button" class="button primary" data-action="leave-rewards" data-value="">Continue</button>
+    </div>
+  </dialog>
+  <dialog id="card-reward" aria-labelledby="reward-cards-title">
+    <div class="dialog-heading"><h2 id="reward-cards-title" tabindex="-1">Choose a card</h2></div>
+    <label class="upgrade-toggle"><input id="reward-upgrades" type="checkbox"> Show upgrades</label>
+    <div id="reward-cards"></div>
+    <form class="scene-footer" method="dialog"><button type="submit" class="button">Back</button></form>
+  </dialog>
   <dialog id="inspect"></dialog>
   <dialog id="card-gallery" aria-labelledby="gallery-title">
     <div class="dialog-heading">
@@ -37,7 +51,7 @@
     <div class="gallery-characters" id="gallery-character" role="radiogroup" aria-label="Character"></div>
     <div class="gallery-scroll" id="gallery-cards" role="region" aria-label="Cards" tabindex="0"></div>
     <footer class="gallery-footer">
-      <label class="gallery-upgrade"><input id="gallery-upgrades" type="checkbox"> Show upgrades</label>
+      <label class="upgrade-toggle"><input id="gallery-upgrades" type="checkbox"> Show upgrades</label>
     </footer>
   </dialog>
 </body>

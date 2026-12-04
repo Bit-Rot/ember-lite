@@ -17,14 +17,15 @@ Reloading or choosing **Reset run** in the game menu returns to character select
 - Strike deals damage and Defend grants Block equal to the die spent. Each upgrade adds 2 to that effect.
 - Both characters start at 48 HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 54 fights, 38 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
-- Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully, offer a rare card from three choices, and permanently add one die to every turn’s opening roll. The final boss ends the campaign.
+- Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully, offer a rare card from three choices, and offer a relic that permanently adds one die to every turn’s opening roll. The final boss ends the campaign.
 - The first four normal fights per act use the easy bag. Subsequent normal fights use the hard bag. Elites and event fights leave that count alone. See the [encounter coverage record](docs/encounter-coverage.md).
 - Enemy moves and powers vary by foe. The [enemy mechanics audit](docs/enemy-mechanics-audit.md) records the source comparisons, dice and card substitutions, and exceptions.
 - Enemy HP is 30% above profile values. Base attack damage gets the original 12% increase and a further 25% boost, with whole-number rounding after each increase.
 
 ## Rewards and shops
 
-- Start with 99 gold. Normal victories grant 10–20 gold and an optional card from three choices. Elite victories grant 25–35 gold, a card choice with elite rarity odds, and an unowned relic while supplies last. Common/uncommon/rare card odds start at 60/37/3 for normal fights and 50/40/10 for elites, before the existing rare offset.
+- Claim combat rewards one at a time from the victory dialog. Selecting **Card reward** opens a card picker with a **Show upgrades** checkbox for previewing each card’s upgrade. **Continue** returns to the map and leaves any unclaimed rewards behind.
+- Start with 99 gold. Normal victories offer 10–20 gold and an optional card from three choices. Elite victories offer 25–35 gold, a card choice with elite rarity odds, and an unowned relic while supplies last. Common/uncommon/rare card odds start at 60/37/3 for normal fights and 50/40/10 for elites, before the existing rare offset.
 - Shops stock five distinct character cards, one at half price, and up to three unowned relics. Card bases are 50/75/150 gold with ±5% variance. Relic bases are 175/225/275 gold with ±15% variance. Elite and shop relics use common/uncommon/rare odds of 55/30/15 before stock fallback. Deck removal costs 75 gold plus 25 per previous paid removal, once per shop. Cancelling costs no gold.
 - Campfires offer one card upgrade or healing for 30% of maximum HP, rounded down before relic bonuses. The relic panel describes acquired relics.
 

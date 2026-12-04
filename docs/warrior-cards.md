@@ -1,6 +1,6 @@
 # Warrior card record
 
-The Warrior has 32 cards in the offer pool.
+The Warrior has 30 cards in the offer pool.
 
 ## Starting deck
 
@@ -201,23 +201,11 @@ The **Before** entry records the source description and its upgrade. The **After
 - **After** `[1]` Deal 1 damage. Roll a die. **Exert.**
 - **After upgrade** `[2-]` Deal 1 damage. Roll a die. **Exert.**
 
-### Small Shield
-
-- **Before** `[3-]` Gain Shield equal to the die's value. **Upgrade** Gain 1 additional Shield.
-- **After** `[3-]` Gain Block equal to the die’s value.
-- **After upgrade** `[3-]` Gain Block equal to the die’s value plus 1.
-
 ### Snake Eye Charm
 
 - **Before** `[(6)]` Gain two dice showing 1. **Upgrade** `[(3)]` Same effect.
 - **After** `[(6)]` Gain two dice showing 1. **Exert.**
 - **After upgrade** `[(3)]` Gain two dice showing 1. **Exert.**
-
-### Spiked Shield
-
-- **Before** `[5-]` On an even input, deal damage equal to the die's value. On an odd input, gain that much Shield. **Upgrade** `[*]` Same effect.
-- **After** `[5-]` On an even die, deal damage equal to its value. On an odd die, gain that much Block.
-- **After upgrade** `[*]` On an even die, deal damage equal to its value. On an odd die, gain that much Block.
 
 ### Thick Skin
 
@@ -259,7 +247,7 @@ between turns. Each six adds 6 damage to the next cast, or 7 when upgraded.
 Battering Ram, Blight, Broadsword, Candle, Chocolate Cookie, Claw, Crescent
 Moon Blade, Dagger, Detonator, Fireworks, Iron Shield, Kite Shield, Lightning
 Rod, Nail Bat, Pea Shooter, Polar Star, Quarterstaff, Rusty Sword, Sine Wave,
-Singularity, Snake Eye Charm, Thick Skin, and Toxic Ooze.
+Singularity, Small Shield, Snake Eye Charm, Spiked Shield, Thick Skin, and Toxic Ooze.
 
 ## Earlier catalog cuts
 

@@ -142,8 +142,7 @@ function rate(game, plan) {
     'rusty-sword':() => hit(game.hp*2 < game.maxHp ? face*2 : face),
     scissors:() => hit(6+2*up)+10, 'shield-bash':() => hit(battle.block),
     'sine-wave':() => up ? 5 : 3, singularity:() => face === 1 ? -1 : .5,
-    slingshot:() => hit(1)+5, 'small-shield':() => shield(face+up),
-    'snake-eye-charm':() => 7, 'spiked-shield':() => face % 2 ? shield(face) : hit(face),
+    slingshot:() => hit(1)+5, 'snake-eye-charm':() => 7,
     'thick-skin':() => shield(face)+Math.min(3,Math.max(0,incoming-battle.block)),
     'toxic-ooze':() => hit(face)+(face === 6 ? 4+up : 0),
   };
@@ -250,10 +249,16 @@ export function playthrough(seed,character = 'knight',{aggressive = false} = {})
       game.explore(tile.id);
       click('explore',tile.id);
     } else if (game.phase === 'reward') {
+      if (game.takeRewardGold()) click('reward-gold');
+      if (game.takeRewardRelic()) click('reward-relic');
       const key = preferred(game.rewardCards);
-      const reward = game.battle.kind === 'boss' || (priorities[key] ?? 3) >= 10 ? key : '';
-      game.takeReward(reward || null);
-      click('reward',reward);
+      if (game.battle.kind === 'boss' || (priorities[key] ?? 3) >= 10) {
+        game.takeReward(key);
+        click('open-reward-cards');
+        click('reward',key);
+      }
+      game.leaveRewards();
+      click('leave-rewards');
     } else if (game.phase === 'event') {
       const options = game.event.options.map(option => option[2]).filter(key => game.canEvent(key));
       const key = [

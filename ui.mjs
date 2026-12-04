@@ -21,6 +21,11 @@ const runMenu = document.querySelector('#run-menu');
 const menuButton = runMenu.querySelector('summary');
 const trail = document.querySelector('#trail');
 const room = document.querySelector('#room');
+const rewards = document.querySelector('#combat-rewards');
+const rewardOffers = document.querySelector('#reward-offers');
+const rewardPicker = document.querySelector('#card-reward');
+const rewardUpgrades = document.querySelector('#reward-upgrades');
+const rewardOptions = document.querySelector('#reward-cards');
 const inspect = document.querySelector('#inspect');
 const gallery = document.querySelector('#card-gallery');
 const galleryClose = document.querySelector('#gallery-close');
@@ -364,6 +369,46 @@ function rewardCards(keys, action, up = false) {
   return cardGrid(keys.map(key => cardOption({key,up},action,key)));
 }
 
+function renderRewards() {
+  const {rewardGold, rewardGoldClaimed, rewardRelic, rewardCard} = game;
+  const offers = [];
+  if (rewardGold) {
+    offers.push(offer(rewardGold + ' gold',rewardGoldClaimed ? 'Claimed' : '',
+      'coin','reward-gold','',rewardGoldClaimed,rewardGoldClaimed));
+  }
+  if (rewardRelic) {
+    const relic = relics[rewardRelic];
+    const claimed = game.has(rewardRelic);
+    offers.push(offer(relic.name,claimed ? 'Claimed' : relic.text,relic.icon,'reward-relic','',claimed,claimed));
+  }
+  offers.push(offer('Card reward',rewardCard ? cards[rewardCard].name + ' added to deck' : '',
+    'deck','open-reward-cards','',!!rewardCard,!!rewardCard));
+  rewardOffers.innerHTML = offers.join('');
+  rewardOffers.querySelector('[data-action="open-reward-cards"]').setAttribute('aria-haspopup','dialog');
+  if (!rewards.open) {
+    const boss = game.battle.kind === 'boss';
+    const title = rewards.querySelector('h2');
+    title.textContent = boss ? 'Act cleared' : 'Spoils';
+    rewards.querySelector('#reward-heal').hidden = !boss;
+    rewards.showModal();
+    title.focus();
+  } else {
+    rewards.querySelector('.offer:not(:disabled), .scene-footer button').focus();
+  }
+}
+
+function renderRewardCards() {
+  rewardOptions.innerHTML = cardGrid(game.rewardCards.map(key =>
+    cardOption({key,up:rewardUpgrades.checked && canUpgrade({key})},'reward',key)));
+}
+
+function openRewardCards() {
+  rewardUpgrades.checked = false;
+  renderRewardCards();
+  rewardPicker.showModal();
+  rewardPicker.querySelector('h2').focus();
+}
+
 function relicTile(key) {
   const relic = relics[key];
   return '<div class="relic-tile">' + icon(relic.icon) + '<strong>' + relic.name +
@@ -394,14 +439,8 @@ function roomView(phase,animate) {
     case 'character-select':
       return screen('Choose a character','<div class="run-characters">' + Object.entries(characters).map(([key,character]) =>
         button(portrait(key) + character.name,'character',key,'button character-choice')).join('') + '</div>','','character-select');
-    case 'battle': return combatView(animate);
-    case 'reward': {
-      const boss = game.battle.kind === 'boss';
-      return screen(boss ? 'Act cleared' : 'Spoils',
-        (game.rewardRelic ? '<div class="treasure-list">' + relicTile(game.rewardRelic) + '</div>' : '') +
-        rewardCards(game.rewardCards,'reward'),button('Skip card','reward'),'',
-        boss ? 'Fully healed. Choose a rare card.' : '+' + game.rewardGold + ' gold. Choose a card.', 'relic');
-    }
+    case 'battle':
+    case 'reward': return combatView(animate);
     case 'event':
       return screen(game.event.name,offerList(game.event.options.map(([name, details, action]) =>
         offer(name,details,'spark','event',action,!game.canEvent(action)))),'','',game.event.text,'question');
@@ -442,6 +481,10 @@ function render({animate = false, focus = null} = {}) {
   }
   renderHud();
   const phase = game?.phase ?? 'character-select';
+  if (phase !== 'reward' && rewards.open) {
+    if (rewardPicker.open) rewardPicker.close();
+    rewards.close();
+  }
   room.dataset.phase = phase;
   stopMapLayout?.();
   if (phase === 'map') {
@@ -450,7 +493,9 @@ function render({animate = false, focus = null} = {}) {
     stopMapLayout = null;
     room.innerHTML = roomView(phase,animate);
   }
-  if (previous && previous !== phase) {
+  if (phase === 'reward') {
+    renderRewards();
+  } else if (previous && previous !== phase) {
     window.scrollTo(0,0);
     room.querySelector(phase === 'battle' ? '.turn-label' : 'h1')?.focus({preventScroll:true});
   } else if (focus) {
@@ -546,7 +591,10 @@ function handleAction(action, value) {
     case 'end-turn': return game.endTurn();
     case 'discard': return game.toggleDiscard(Number(value));
     case 'confirm-discard': return game.confirmDiscard();
-    case 'reward': return game.takeReward(value || null);
+    case 'reward-gold': return game.takeRewardGold();
+    case 'reward-relic': return game.takeRewardRelic();
+    case 'reward': return game.takeReward(value);
+    case 'leave-rewards': return game.leaveRewards();
     case 'event': return game.takeEvent(value);
     case 'shop': return game.takeWare(value);
     case 'leave-shop': return game.leaveShop();
@@ -619,6 +667,7 @@ document.addEventListener('click', event => {
     if (action === 'reset-run') say('Run reset.');
     return;
   }
+  if (action === 'open-reward-cards') { openRewardCards(); return; }
   if (action === 'card-gallery') { openGallery(); return; }
   if (action === 'inspect') { inspectRun(value); return; }
   if (action === 'status-detail') { showStatuses(game.battle.hand[Number(value)].statuses); return; }
@@ -632,6 +681,7 @@ document.addEventListener('click', event => {
     return;
   }
   if (handleAction(action,value)) {
+    if (action === 'reward') rewardPicker.close();
     if (action === 'end-turn' || game.phase !== 'battle') diePositions.clear();
     selectedDie = null;
     const animate = action === 'play' || action === 'end-turn';
@@ -644,6 +694,9 @@ document.addEventListener('click', event => {
     if (animate && game.battle?.line) say(game.battle.line);
   }
 });
+
+rewards.addEventListener('cancel',event => event.preventDefault());
+rewardUpgrades.addEventListener('change',renderRewardCards);
 
 inspect.addEventListener('click',event => { if (event.target === inspect) inspect.close(); });
 
@@ -732,7 +785,7 @@ room.addEventListener('pointerup', event => stopDrag(event,true));
 room.addEventListener('pointercancel', event => stopDrag(event,false));
 room.addEventListener('lostpointercapture', event => stopDrag(event,false));
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || inspect.open || gallery.open) return;
+  if (event.key !== 'Escape' || inspect.open || gallery.open || rewards.open) return;
   if (runMenu.open) {
     runMenu.open = false;
     menuButton.focus();

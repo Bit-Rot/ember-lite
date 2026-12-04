@@ -934,7 +934,7 @@ export class Game {
         if (up) this.splitDie(6);
         else this.addDie(6);
         break;
-      case 'iron-shield': case 'small-shield': this.block(value + up); break;
+      case 'iron-shield': this.block(value + up); break;
       case 'juggling-ball': this.hit(value); this.addDie(); break;
       case 'kite-shield': this.block(8); break;
       case 'last-stand': battle.survive = true; break;
@@ -960,10 +960,6 @@ export class Game {
       case 'singularity': this.addDie(1); break;
       case 'slingshot': this.hit(1); this.addDie(); break;
       case 'snake-eye-charm': this.addDie(1); this.addDie(1); break;
-      case 'spiked-shield':
-        if (value % 2 === 0) this.hit(value);
-        else this.block(value);
-        break;
       case 'thick-skin':
         this.block(value);
         battle.reduce += up;
@@ -1257,6 +1253,8 @@ export class Game {
     const {kind} = battle;
     this.rewardRelic = undefined;
     this.rewardGold = 0;
+    this.rewardGoldClaimed = false;
+    this.rewardCard = null;
     if (kind === 'boss') {
       if (this.map.turn === 48) {
         this.phase = 'victory';
@@ -1264,26 +1262,38 @@ export class Game {
       }
       this.heal(this.maxHp);
       this.rewardRelic = BOSS_RELICS[actAt(this.map.turn)-1];
-      this.addRelic(this.rewardRelic);
       this.rewardCards = this.reward('normal','rare');
     } else {
       const [min,max] = GOLD[kind];
       this.rewardGold = min + Math.floor(this.lootRng() * (max-min+1)) +
         5 * Number(kind !== 'event' && this.has('bounty'));
-      this.gold += this.rewardGold;
-      if (kind === 'elite') {
-        this.rewardRelic = this.dropRelic('elite');
-        if (this.rewardRelic) this.addRelic(this.rewardRelic);
-      }
+      if (kind === 'elite') this.rewardRelic = this.dropRelic('elite');
       this.rewardCards = this.reward(kind);
     }
     this.phase = 'reward';
     return true;
   }
 
-  takeReward(key = null) {
-    if (this.phase !== 'reward' || (key && !this.rewardCards.includes(key))) return false;
-    if (key) this.deck.push(this.makeCard(key));
+  takeRewardGold() {
+    if (this.phase !== 'reward' || !this.rewardGold || this.rewardGoldClaimed) return false;
+    this.gold += this.rewardGold;
+    this.rewardGoldClaimed = true;
+    return true;
+  }
+
+  takeRewardRelic() {
+    return this.phase === 'reward' && !!this.rewardRelic && this.addRelic(this.rewardRelic);
+  }
+
+  takeReward(key) {
+    if (this.phase !== 'reward' || this.rewardCard || !this.rewardCards.includes(key)) return false;
+    this.deck.push(this.makeCard(key));
+    this.rewardCard = key;
+    return true;
+  }
+
+  leaveRewards() {
+    if (this.phase !== 'reward') return false;
     this.advance();
     return true;
   }

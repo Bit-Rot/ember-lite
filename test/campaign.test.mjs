@@ -19,7 +19,7 @@ function finishRoom(game) {
   if (game.phase === 'event') game.takeEvent(game.event.options.find(option => game.canEvent(option[2]))[2]);
   if (game.phase === 'choice') game.choose(game.choice.options[0]?.id ?? game.choice.options[0]);
   if (game.phase === 'battle') finishFight(game);
-  if (game.phase === 'reward') game.takeReward();
+  if (game.phase === 'reward') game.leaveRewards();
   if (game.phase === 'shop') game.leaveShop();
   if (game.phase === 'treasure') game.takeTreasure();
   if (game.phase === 'camp') game.camp(true);
@@ -70,6 +70,9 @@ test('one board spans three waves and three boss turns, with four easy fights pe
       finishFight(game);
       if (board.turn < 48) {
         assert.equal(game.hp,game.maxHp);
+        assert.equal(game.openingDice,game.act+2);
+        assert.ok(game.takeRewardRelic());
+        assert.equal(game.takeRewardRelic(),false);
         assert.equal(game.openingDice,game.act+3);
         assert.equal(game.rewardCards.length,3);
         assert.ok(game.rewardCards.every(key => cards[key].rarity === 'rare'));
@@ -122,7 +125,7 @@ test('elite and event fights leave the normal count untouched and all bags are i
     const before = [...first.normalFights];
     assert.ok(first.startBattle(encounter));
     finishFight(first);
-    assert.ok(first.takeReward());
+    assert.ok(first.leaveRewards());
     assert.deepEqual(first.normalFights,before);
   }
 });
@@ -137,23 +140,40 @@ test('gold, optional cards, relics and exhausted treasure resolve once', () => {
   assert.equal(game.rewardCards.length,3);
   assert.equal(new Set(game.rewardCards).size,3);
   assert.equal(game.rewardRelic,undefined);
-  assert.equal(game.gold,99+game.rewardGold);
+  assert.equal(game.gold,99);
+  assert.equal(game.takeRewardRelic(),false);
   assert.equal(game.takeReward('invalid'),false);
   const key = game.rewardCards[0];
   assert.ok(game.takeReward(key));
-  assert.equal(game.takeReward(key),false);
+  assert.deepEqual(game.deck.at(-1),{id:game.id,key,up:false});
+  assert.equal(game.takeReward(game.rewardCards[1]),false);
+  assert.equal(game.phase,'reward');
+  assert.ok(game.takeRewardGold());
+  assert.equal(game.takeRewardGold(),false);
+  const gold = 99 + game.rewardGold;
+  assert.equal(game.gold,gold);
+  assert.ok(game.leaveRewards());
+
   game.startBattle('serpent-ring');
+  game.dropRelic = () => 'windfall';
   finishFight(game);
   assert.ok(game.rewardGold >= 30 && game.rewardGold <= 40);
-  assert.ok(game.has(game.rewardRelic));
+  assert.equal(game.gold,gold);
+  assert.equal(game.has('windfall'),false);
+  assert.ok(game.takeRewardRelic());
+  assert.equal(game.takeRewardRelic(),false);
+  assert.equal(game.gold,gold+150);
   assert.equal(game.relics.length,2);
-  assert.ok(game.takeReward());
+  assert.ok(game.leaveRewards());
+  assert.equal(game.takeRewardGold(),false);
+  assert.equal(game.gold,gold+150);
+  delete game.dropRelic;
 
   for (const relic of ordinaryRelics) game.addRelic(relic);
   game.startBattle('serpent-ring');
   finishFight(game);
   assert.equal(game.rewardRelic,undefined);
-  assert.ok(game.takeReward());
+  assert.ok(game.leaveRewards());
   const tile = accessible(game).find(tile => tile.kind === 'normal' || tile.kind === 'event');
   tile.chest = 0;
   assert.ok(game.explore(tile.id));
@@ -288,7 +308,7 @@ test('all encounters are present in independent seeded bags or offered by an eve
       }
       finishFight(game);
       assert.equal(game.phase,'reward');
-      game.takeReward();
+      game.leaveRewards();
     }
   }
   // Stamp Mill draws one of four reserves per fight.
