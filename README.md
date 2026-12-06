@@ -54,6 +54,8 @@ draftable cards. Use **Show upgrades** to preview upgraded rules and sockets.
 
 **Auto turn** plays the rest of your current turn and resolves the enemy response. **Auto battle** resolves the fight immediately. **Win fight** ends it in a victory. You still choose which rewards to claim. If the AI reaches its safety limit, control returns to you.
 
+The AI compares short sequences of legal plays. It checks for a finishing combination before committing dice to Block, weighs the enemy’s next move, and saves restricted dice for cards that need them. Planning uses simulated rolls for hidden outcomes.
+
 ## Combat statuses
 
 Enemy intents show attack damage and hit count. Icons indicate Block, buffs,

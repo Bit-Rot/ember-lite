@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {autoBattle, autoTurn, playCombatStep} from '../combat-ai.mjs';
+import {planCombatAction, rerollCandidate, spareLowDie} from '../combat-planner.mjs';
 import {Game, seededRandom} from '../game.mjs';
 import {decodeRun, encodeRun} from '../run-storage.mjs';
 
@@ -9,6 +10,98 @@ function fight(key = 'sludge', character = 'knight', stats = {}) {
   assert.ok(game.startBattle(key));
   return game;
 }
+
+function setTurn(game, keys, faces) {
+  game.deck = keys.map(key => game.makeCard(key));
+  const {battle} = game;
+  battle.draw = [];
+  battle.discard = [];
+  battle.hand = game.deck.map(card => {
+    const hand = {...card,statuses:[]};
+    game.clearSockets(hand);
+    return hand;
+  });
+  battle.dice = [];
+  for (const face of faces) game.addDie(face);
+}
+
+test('the planner blocks a lethal reply unless its dice can finish the fight first', () => {
+  const defend = fight();
+  defend.hp = 3;
+  setTurn(defend,['strike','defend'],[6]);
+  assert.equal(planCombatAction(defend).index,1);
+  assert.equal(autoTurn(defend),'complete');
+  assert.equal(defend.phase,'battle');
+  assert.equal(defend.hp,3);
+
+  const attack = fight();
+  attack.hp = 3;
+  attack.battle.enemies[0].hp = 10;
+  setTurn(attack,['defend','strike','strike'],[5,5]);
+  assert.equal(autoTurn(attack),'complete');
+  assert.equal(attack.phase,'reward');
+  assert.equal(attack.battle.turn,1);
+  assert.equal(attack.hp,3);
+});
+
+test('the planner can target a lethal attacker instead of a weaker enemy that is buffing', () => {
+  const game = fight('serpent-ring');
+  game.hp = 4;
+  const [bystander,attacker,firstFallen,secondFallen] = game.battle.enemies;
+  Object.assign(bystander,{hp:3,next:3});
+  Object.assign(attacker,{hp:6,next:1});
+  firstFallen.hp = secondFallen.hp = 0;
+  setTurn(game,['strike'],[6]);
+  assert.equal(planCombatAction(game).target,attacker.id);
+  assert.ok(playCombatStep(game));
+  assert.equal(attacker.hp,0);
+  assert.equal(bystander.hp,3);
+});
+
+test('planning does not change the live state or use hidden dice and draw order', () => {
+  const game = fight();
+  game.battle.dice[0].statuses.push('blind');
+  game.battle.dice[0].value = 1;
+  const before = encodeRun(game);
+  const plan = planCombatAction(game);
+  assert.equal(encodeRun(game),before);
+  game.battle.dice[0].value = 6;
+  game.battle.draw.reverse();
+  assert.deepEqual(planCombatAction(game),plan);
+});
+
+test('rerolling preserves a useful die even when it is first in the tray', () => {
+  const game = fight();
+  setTurn(game,['anvil-drop'],[6,2]);
+  assert.equal(rerollCandidate(game),game.battle.dice[1]);
+});
+
+test('the planner can reroll an expendable one before playing but saves it for an exact socket', () => {
+  const game = fight();
+  setTurn(game,['strike','defend'],[1,5]);
+  assert.equal(spareLowDie(game,planCombatAction(game)),game.battle.dice[0]);
+  setTurn(game,['strike','slingshot'],[1,5]);
+  assert.equal(spareLowDie(game,planCombatAction(game)),undefined);
+});
+
+test('the planner spends the smaller die to clear Stunned and keeps the die that can win', () => {
+  const game = fight();
+  game.battle.enemies[0].hp = 6;
+  setTurn(game,['strike'],[6,1]);
+  game.battle.hand[0].statuses.push('stunned');
+  const die = game.battle.dice[1];
+  assert.deepEqual(planCombatAction(game).placements,[[die.id,-1]]);
+  assert.equal(autoTurn(game),'complete');
+  assert.equal(game.phase,'reward');
+});
+
+test('the planner takes a certain lethal cast over a Cursed copy', () => {
+  const game = fight();
+  game.battle.enemies[0].hp = 6;
+  setTurn(game,['strike','strike'],[6]);
+  game.battle.hand[0].statuses.push('cursed');
+  assert.equal(planCombatAction(game).index,1);
+});
 
 test('Auto turn plays exactly one turn for either character and uses existing commitments', () => {
   for (const character of ['knight','warrior']) {

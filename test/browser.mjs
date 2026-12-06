@@ -757,7 +757,7 @@ try {
     await page.close();
   }
 
-  for (const [character,seed,width,height] of [['knight','ember-10',1280,720],['warrior','ember-5',390,844]]) {
+  for (const [character,seed,width,height] of [['knight','ember-10',1280,720],['warrior','ember-18',390,844]]) {
     const complete = await open(seed,width,height,character);
     const {game,actions} = playthrough(seed,character);
     assert.equal(game.phase,'victory');
