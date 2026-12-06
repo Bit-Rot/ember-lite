@@ -61,20 +61,20 @@ export function playCombatStep(game, report) {
   return finishTurn(game,report);
 }
 
-export function autoTurn(game) {
+export function autoTurn(game, report) {
   if (game.phase !== 'battle') return 'complete';
   const {battle} = game;
   const turn = battle.turn;
   for (let decision = 0; decision < MAX_DECISIONS; decision++) {
-    if (!playCombatStep(game)) return 'stalled';
+    if (!playCombatStep(game,report)) return 'stalled';
     if (game.phase !== 'battle' || battle.turn !== turn) return 'complete';
   }
-  return finishTurn(game) ? 'complete' : 'stalled';
+  return finishTurn(game,report) ? 'complete' : 'stalled';
 }
 
-export function autoBattle(game) {
+export function autoBattle(game, report) {
   for (let turn = 0; turn < MAX_TURNS && game.phase === 'battle'; turn++) {
-    if (autoTurn(game) === 'stalled') return 'stalled';
+    if (autoTurn(game,report) === 'stalled') return 'stalled';
   }
   return game.phase === 'battle' ? 'limit' : 'complete';
 }

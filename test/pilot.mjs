@@ -1,6 +1,6 @@
 import {explorationDistance, frontier} from '../campaign-map.mjs';
 import {Game, canUpgrade, seededRandom} from '../game.mjs';
-import {cardPriority, playCombatStep} from '../combat-ai.mjs';
+import {autoBattle, cardPriority} from '../combat-ai.mjs';
 
 function preferred(keys) {
   return [...keys].sort((a,b) => cardPriority(b) - cardPriority(a))[0];
@@ -22,16 +22,12 @@ export function playthrough(seed,character = 'knight',{aggressive = false} = {})
     }
   }
   const fought = [];
-  let lastBattle;
   for (let step = 0; step < 7000; step++) {
     if (game.phase === 'victory' || game.phase === 'defeat') return {game,actions,fought};
     if (game.phase === 'battle') {
       const {battle} = game;
-      if (battle !== lastBattle) {
-        fought.push({turn:game.map.turn,encounter:battle.encounter,kind:battle.kind,openingDice:game.openingDice});
-        lastBattle = battle;
-      }
-      if (!playCombatStep(game,recordCombat)) throw new Error('Pilot could not advance combat');
+      fought.push({turn:game.map.turn,encounter:battle.encounter,kind:battle.kind,openingDice:game.openingDice});
+      if (autoBattle(game,recordCombat) !== 'complete') return {game,actions,fought};
     } else if (game.phase === 'map') {
       if (game.bossReady) {
         game.startBoss();

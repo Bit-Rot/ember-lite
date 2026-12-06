@@ -198,6 +198,24 @@ function forecastDamage(game) {
   return {taken:Math.max(0,damage - battle.block) + piercing, blockLeft:Math.max(0,battle.block - damage)};
 }
 
+const fullHealth = Object.fromEntries(Object.entries(foes).map(([key,foe]) => [key,Math.round(foe.hp[1] * 1.3)]));
+const phaseHealth = new Map();
+
+function followingHealth(key) {
+  if (!key) return 0;
+  if (phaseHealth.has(key)) return phaseHealth.get(key);
+  let next = key;
+  let health = 0;
+  const seen = new Set();
+  while (next && !seen.has(next)) {
+    seen.add(next);
+    health += fullHealth[next];
+    next = foes[next].phase;
+  }
+  phaseHealth.set(key,health);
+  return health;
+}
+
 function score(game, {healthWeight,offenseWeight,focusWeight}) {
   if (game.phase === 'defeat') return -WIN_SCORE;
   if (game.phase === 'reward' || game.phase === 'victory') return WIN_SCORE + game.hp;
@@ -208,12 +226,12 @@ function score(game, {healthWeight,offenseWeight,focusWeight}) {
   let result = (game.hp - damage) * healthWeight - lethal;
   for (const enemy of battle.enemies) {
     // Count future forms as remaining work so triggering a transformation is not punished.
-    const next = enemy.form ?? (enemy.hp > 0 ? foes[enemy.key].phase : null);
-    const future = next ? foes[next].hp[0] * 1.3 : 0;
+    const next = enemy.form ?? (enemy.hp > 0 || enemy.revive ? foes[enemy.key].phase : null);
     const revive = enemy.revive ? Math.min(enemy.powers.reattach ?? enemy.maxHp,enemy.maxHp) : 0;
-    const stock = Math.max(0,(enemy.powers.stock ?? 0) - 1) * enemy.maxHp;
-    result -= offenseWeight * (enemy.hp + future + revive + stock) + (enemy.hp > 0 ? 5 : 0);
-    result -= focusWeight * Math.sqrt(enemy.hp);
+    const stock = (enemy.powers.stock ?? 0) * fullHealth[enemy.key];
+    const remaining = enemy.hp + followingHealth(next) + revive + stock;
+    result -= offenseWeight * remaining + (remaining > 0 ? 5 : 0);
+    result -= focusWeight * Math.sqrt(remaining);
     result += Math.min(enemy.hp,enemy.poison) * .85;
     if (enemy.hp > 0) result += Math.min(3,enemy.vulnerable) * .55;
   }

@@ -103,6 +103,20 @@ test('the planner takes a certain lethal cast over a Cursed copy', () => {
   assert.equal(planCombatAction(game).index,1);
 });
 
+test('finishing an enemy form counts as progress toward defeating the encounter', () => {
+  const game = fight('rivet-crew');
+  for (const enemy of game.battle.enemies) enemy.hp = 1;
+  game.battle.rerolls = 0;
+  setTurn(game,['strike'],[1]);
+  const plan = planCombatAction(game);
+  assert.ok(plan);
+  const target = game.battle.enemies.find(enemy => enemy.id === plan.target);
+  const before = target.powers.stock;
+  assert.ok(playCombatStep(game));
+  assert.equal(target.powers.stock,before - 1);
+  assert.ok(target.hp > 1);
+});
+
 test('Auto turn plays exactly one turn for either character and uses existing commitments', () => {
   for (const character of ['knight','warrior']) {
     const game = fight('sludge',character);
