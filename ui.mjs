@@ -564,7 +564,7 @@ function roomView(phase,animate) {
     case 'achievements': return screen('Achievements','',button('Back','main-menu','back'),'main-menu');
     case 'character-select':
       return screen('Choose a character','<div class="run-characters">' + Object.entries(characters).map(([key,character]) =>
-        button(portrait(key) + character.name,'character',key,'button character-choice')).join('') + '</div>',
+        button(portrait(key) + character.name,'character',key,'button character-choice',character.disabled)).join('') + '</div>',
       button('Back','main-menu','back'),'character-select');
     case 'battle':
     case 'reward': return combatView(animate);
@@ -763,7 +763,7 @@ function handleMenuAction(action, value) {
 }
 
 function handleAction(action, value) {
-  if (action === 'character' && !game && !activeRun && menuScreen === 'character-select' && Object.hasOwn(characters,value)) {
+  if (action === 'character' && !game && !activeRun && menuScreen === 'character-select' && Object.hasOwn(characters,value) && !characters[value].disabled) {
     game = newGame(value);
     return true;
   }

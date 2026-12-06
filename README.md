@@ -12,7 +12,7 @@ The game opens on the **Main Menu**. Select **New Game** to choose a character o
 
 ## Campaign
 
-- Choose a character to start on the campaign map. The Ember Knight starts with four Strikes, four Defends, and one Bash.
+- Choose Warrior to start a run. Ember Knight is disabled for new runs and remains in the Card Gallery. Existing Ember Knight saves can still be resumed.
 - The Warrior starts with four Strikes, four Defends, one Bump, and one Sundering Strike and gains cards from a separate pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
 - Strike deals damage and Defend grants Block equal to the die spent. Each upgrade adds 2 to that effect.
 - Both characters have 48 base HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 64 normal fights, 28 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.

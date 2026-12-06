@@ -8,6 +8,7 @@ import {cards,characters} from '../content.mjs';
 import {Game,canUpgrade,enemyIntent,seededRandom} from '../game.mjs';
 import {icon} from '../icons.mjs';
 import {playthrough} from './pilot.mjs';
+import {encodeRun, RUN_KEY} from '../run-storage.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.PLAYWRIGHT_CORE ?? 'playwright-core');
@@ -32,12 +33,21 @@ const errors = [];
 const capture = (page,name) => process.env.EMBER_ODDS_EVIDENCE ?
   page.screenshot({path:process.env.EMBER_ODDS_EVIDENCE + '/' + name + '.png'}) : undefined;
 
-async function openMenu(seed,width,height) {
+async function openMenu(seed,width,height,legacyKnight = false) {
   const page = await browser.newPage({viewport:{width,height},hasTouch:width < 600,reducedMotion:'reduce'});
   page.on('pageerror',error => errors.push(error.message));
   page.on('response',response => {
     if (response.status() >= 400 && response.url().startsWith(base)) errors.push(response.status() + ' ' + response.url());
   });
+  // Keep the existing Ember Knight combat coverage in a test-only session.
+  if (legacyKnight) {
+    await page.route('**/content.mjs',async route => {
+      const response = await route.fetch();
+      assert.ok(response.ok());
+      await route.fulfill({contentType:'text/javascript',
+        body:await response.text() + '\ncharacters.knight.disabled = false;\n'});
+    });
+  }
   await page.goto(base + '?seed=' + encodeURIComponent(seed));
   await page.getByRole('heading',{name:'Main Menu'}).waitFor();
   assert.equal(await phase(page),'main-menu');
@@ -45,7 +55,7 @@ async function openMenu(seed,width,height) {
 }
 
 async function open(seed,width,height,character = 'knight') {
-  const page = await openMenu(seed,width,height);
+  const page = await openMenu(seed,width,height,character === 'knight');
   await activate(page,action(page,'new-game'));
   await page.getByRole('heading',{name:'Choose a character'}).waitFor();
   assert.equal(await phase(page),'character-select');
@@ -289,6 +299,31 @@ async function checkGallery(width,height) {
 }
 
 try {
+  {
+    const page = await open('disabled-knight',390,844,null);
+    const knight = action(page,'character','knight');
+    assert.ok(await knight.isDisabled());
+    // Bypassing the native button guard must not start a run.
+    await knight.evaluate(button => {
+      button.disabled = false;
+      button.click();
+      button.disabled = true;
+    });
+    assert.equal(await phase(page),'character-select');
+    await activate(page,action(page,'character','warrior'));
+    assert.equal(await phase(page),'map');
+    await page.close();
+  }
+  {
+    const page = await openMenu('legacy-knight-save',1280,720);
+    const snapshot = encodeRun(new Game(seededRandom('legacy-knight-save'),'knight'));
+    await page.evaluate(({key,value}) => localStorage.setItem(key,value),{key:RUN_KEY,value:snapshot});
+    await page.reload();
+    await activate(page,action(page,'continue-run'));
+    assert.equal(await phase(page),'map');
+    assert.equal(await page.getByRole('button',{name:'Deck, 9 cards'}).count(),1);
+    await page.close();
+  }
   for (const [width,height] of [[1280,720],[320,568]]) {
     const seed = 'battle-controls';
     const model = new Game(seededRandom(seed));
