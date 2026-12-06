@@ -1,6 +1,6 @@
-# Ember Odds
+# Ember Lite
 
-A three-act dice deckbuilding roguelike. [Play on GitHub Pages](https://bit-rot.github.io/ember-odds/).
+A three-act dice deckbuilding roguelike. [Play on GitHub Pages](https://bit-rot.github.io/ember-lite/).
 
 ## Run locally
 
@@ -8,14 +8,14 @@ Serve this directory with any static HTTP server. For example, use
 `python -m http.server 8080` and open `http://localhost:8080`. Add
 `?seed=ember` to the URL for a repeatable run.
 
-Reloading or choosing **Reset run** in the game menu returns to character selection. Runs stay in memory.
+The game opens on the **Main Menu**. Select **New Game** to choose a character or **Continue** to resume the active run. Saves are stored in this browser and survive reloading. Return to the main menu from the in-run menu or combat rewards. **Abandon Run** clears the active run after confirmation. **Achievements** is currently empty.
 
 ## Campaign
 
 - Choose a character to start on the campaign map. The Ember Knight starts with four Strikes, four Defends, and one Bash.
 - The Warrior starts with four Strikes, four Defends, one Bump, and one Sundering Strike and gains cards from a separate pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
 - Strike deals damage and Defend grants Block equal to the die spent. Each upgrade adds 2 to that effect.
-- Both characters start at 48 HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 54 fights, 38 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
+- Both characters have 48 base HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 64 normal fights, 28 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
 - Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully, offer a rare card from three choices, and offer a relic that permanently adds one die to every turn’s opening roll. The final boss ends the campaign.
 - The first four normal fights per act use the easy bag. Subsequent normal fights use the hard bag. Elites and event fights leave that count alone. See the [encounter coverage record](docs/encounter-coverage.md).
@@ -24,15 +24,35 @@ Reloading or choosing **Reset run** in the game menu returns to character select
 
 ## Rewards and shops
 
-- Claim combat rewards one at a time from the victory dialog. Selecting **Card reward** opens a card picker with a **Show upgrades** checkbox for previewing each card’s upgrade. **Continue** returns to the map and leaves any unclaimed rewards behind.
-- Start with 99 gold. Normal victories offer 10–20 gold and an optional card from three choices. Elite victories offer 25–35 gold, a card choice with elite rarity odds, and an unowned relic while supplies last. Common/uncommon/rare card odds start at 60/37/3 for normal fights and 50/40/10 for elites, before the existing rare offset.
+- Combat awards XP automatically. Resolve each earned level-up's three-card offer before continuing. The first two bosses also offer a separate rare card pick. The card picker has a **Show upgrades** checkbox for previewing each card’s upgrade. **Continue** returns to the map and leaves behind unclaimed optional rewards.
+- Start with 99 gold. Normal victories offer 10–20 gold. Elite victories offer 25–35 gold and an unowned relic while supplies last. Level-up cards use the rarity odds of the fight that earned them. Common, uncommon, and rare weights start at 60/37/3 for normal fights and 50/40/10 for elites, before the rare offset. Levels earned at a boss use normal fight odds.
 - Shops stock five distinct character cards, one at half price, and up to three unowned relics. Card bases are 50/75/150 gold with ±5% variance. Relic bases are 175/225/275 gold with ±15% variance. Elite and shop relics use common/uncommon/rare odds of 55/30/15 before stock fallback. Deck removal costs 75 gold plus 25 per previous paid removal, once per shop. Cancelling costs no gold.
 - Campfires offer one card upgrade or healing for 30% of maximum HP, rounded down before relic bonuses. Toggle **Show upgrades** in the upgrade picker to preview the changes. The relic panel describes acquired relics.
+
+## Progression
+
+| Act | Normal or event fight | Elite | Boss |
+|---|---:|---:|---:|
+| I | 40 XP | 65 XP | 105 XP |
+| II | 60 XP | 90 XP | 155 XP |
+| III | 80 XP | 115 XP | 0 XP |
+
+Level 20 requires 2,079 cumulative XP. Visiting roughly eight normal fights and 1.5 elites per act gives about 2,105 XP by the final boss, including the first two boss victories. Actual routes vary with the map and the rooms explored.
+
+The main menu's **Progression** screen lets you freely set starting Growth, Skip, Reroll, and Banish charges, extra max HP, healing after victories, and combat gold gain. These settings are stored in the browser and default to zero. Progression is locked while a run is active.
+
+Growth increases combat XP. Skip spends one charge for 20% of the current bar's full XP cost, Banish spends one charge to end the offer and exclude a selected card from future level-ups, and card Reroll spends one charge for a new offer. Luck improves uncommon and rare odds on level-up offers.
+
+Additional Max HP raises both starting and maximum HP. Victory healing caps at max HP. Gold Gain scales combat spoils, including Tally Bead, and leaves the starting 99 gold unchanged.
 
 ## Card Gallery
 
 Open **Card Gallery** from the game menu to browse a character's starter and
 draftable cards. Use **Show upgrades** to preview upgraded rules and sockets.
+
+## Battle controls
+
+**Auto turn** plays the rest of your current turn and resolves the enemy response. **Auto battle** resolves the fight immediately. **Win fight** ends it in a victory. You still choose which rewards to claim. If the AI reaches its safety limit, control returns to you.
 
 ## Combat statuses
 

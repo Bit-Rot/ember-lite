@@ -1,0 +1,126 @@
+import {cards, characters, events} from './content.mjs';
+import {encounterPools, encounters, foes} from './encounters.mjs';
+import {Game, randomFromState} from './game.mjs';
+import {normalizeProgression} from './progression.mjs';
+
+export const RUN_KEY = 'ember-lite.run';
+export const PROFILE_KEY = 'ember-lite.progression';
+const VERSION = 1;
+const ACTIVE_PHASES = ['map','battle','reward','event','shop','choice','treasure','camp'];
+const RNG_KEYS = ['rng','enemyRng','shopRng','lootRng','draftRng'];
+
+export function isActiveRun(game) {
+  return ACTIVE_PHASES.includes(game?.phase);
+}
+
+export function encodeProfile(settings) {
+  return JSON.stringify({version:VERSION, settings:normalizeProgression(settings)});
+}
+
+export function decodeProfile(json) {
+  try {
+    const saved = JSON.parse(json);
+    return normalizeProgression(saved?.version === VERSION ? saved.settings : null);
+  } catch {
+    return normalizeProgression();
+  }
+}
+
+function encodeCollections(key, value) {
+  if (value instanceof Map) return {collection:'Map', entries:[...value]};
+  if (value instanceof Set) return {collection:'Set', entries:[...value]};
+  return value;
+}
+
+function decodeCollections(key, value) {
+  if (value?.collection === 'Map') return new Map(value.entries);
+  if (value?.collection === 'Set') return new Set(value.entries);
+  return value;
+}
+
+function encodeStream(stream, encode = item => item) {
+  return {bag:stream.bag.map(encode), last:encode(stream.last), rng:stream.rng.getState()};
+}
+
+function decodeRandom(state) {
+  if (!Number.isInteger(state) || (state | 0) !== state) throw new Error('Invalid random state');
+  return randomFromState(state);
+}
+
+function decodeStream(stream, items, decode = item => item) {
+  const bag = stream.bag.map(decode);
+  const last = decode(stream.last);
+  if (!bag.every(item => items.includes(item)) || (last !== undefined && !items.includes(last))) {
+    throw new Error('Invalid saved encounter bag');
+  }
+  return {items, bag, last, rng:decodeRandom(stream.rng)};
+}
+
+const eventIndex = event => event === undefined ? undefined : events.indexOf(event);
+
+export function encodeRun(game) {
+  const {pool, battle, encounterStreams, eventStream, event, ...state} = game;
+  const rngs = Object.fromEntries(RNG_KEYS.map(key => {
+    const random = state[key];
+    delete state[key];
+    return [key,random.getState()];
+  }));
+  const savedEncounters = encounterStreams.map(act => Object.fromEntries(
+    Object.entries(act).map(([tier,stream]) => [tier,encodeStream(stream)]),
+  ));
+  const combat = battle ? {...battle} : null;
+  if (combat) delete combat.aiRng;
+  return JSON.stringify({
+    version:VERSION, state, rngs, encounters:savedEncounters, combat,
+    event: eventIndex(event), eventStream:encodeStream(eventStream,eventIndex),
+  },encodeCollections);
+}
+
+function restoreCardReferences(game) {
+  const deck = new Map(game.deck.map(card => [card.id,card]));
+  const fromDeck = card => deck.get(card?.id) ?? card;
+  if (game.choice && !['new','relic'].includes(game.choice.mode)) {
+    game.choice.options = game.choice.options.map(fromDeck);
+  }
+  if (!game.battle) return;
+  for (const pile of ['draw','discard','exerted']) {
+    game.battle[pile] = game.battle[pile].map(fromDeck);
+  }
+  for (const enemy of game.battle.enemies) {
+    if (enemy.stolenCard) enemy.stolenCard = fromDeck(enemy.stolenCard);
+  }
+}
+
+export function decodeRun(json) {
+  try {
+    const saved = JSON.parse(json,decodeCollections);
+    if (!saved || saved.version !== VERSION) return null;
+    const {state, rngs, combat} = saved;
+    if (!isActiveRun(state) || !Object.hasOwn(characters,state.character) ||
+        !Array.isArray(state.deck) || !state.deck.every(card => Object.hasOwn(cards,card.key)) ||
+        !Array.isArray(state.map?.tiles) || !(state.bannedCards instanceof Set) ||
+        !Array.isArray(state.levelUpRewards) || !state.stats ||
+        (['battle','reward'].includes(state.phase) && !combat) ||
+        (state.phase === 'choice' && !Array.isArray(state.choice?.options)) ||
+        (state.phase === 'shop' && !Array.isArray(state.shop?.options))) return null;
+    const event = events[saved.event];
+    if (state.phase === 'event' && !event) return null;
+    const random = Object.fromEntries(RNG_KEYS.map(key => [key,decodeRandom(rngs[key])]));
+    const battle = combat ? {...combat, aiRng:random.enemyRng} : null;
+    if (battle && (!Object.hasOwn(encounters,battle.encounter) ||
+        !battle.enemies.every(enemy => Object.hasOwn(foes,enemy.key)) || !(battle.waiting instanceof Set))) return null;
+    const game = Object.assign(Object.create(Game.prototype),state,random,{
+      pool:characters[state.character].pool,
+      battle,
+      event,
+      eventStream:decodeStream(saved.eventStream,events,index => events[index]),
+      encounterStreams:encounterPools.map((tiers,act) => Object.fromEntries(
+        Object.entries(tiers).map(([tier,items]) => [tier,decodeStream(saved.encounters[act][tier],items)]),
+      )),
+    });
+    restoreCardReferences(game);
+    return game;
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {autoBattle, autoTurn, playCombatStep} from '../combat-ai.mjs';
+import {Game, seededRandom} from '../game.mjs';
+import {decodeRun, encodeRun} from '../run-storage.mjs';
+
+function fight(key = 'sludge', character = 'knight', stats = {}) {
+  const game = new Game(seededRandom('battle-controls'),character,stats);
+  assert.ok(game.startBattle(key));
+  return game;
+}
+
+test('Auto turn plays exactly one turn for either character and uses existing commitments', () => {
+  for (const character of ['knight','warrior']) {
+    const game = fight('sludge',character);
+    const {battle} = game;
+    battle.enemies[0].hp = battle.enemies[0].maxHp = 100;
+    if (character === 'warrior') {
+      const die = battle.dice[0];
+      const strike = battle.hand.findIndex(card => card?.key === 'strike');
+      assert.ok(game.placeDie(die.id,strike,0));
+    }
+    assert.equal(autoTurn(game),'complete');
+    assert.equal(game.phase,'battle');
+    assert.equal(battle.turn,2);
+    assert.ok(battle.enemies[0].hp < 100);
+  }
+  const almostWon = fight();
+  almostWon.battle.enemies[0].hp = 1;
+  assert.equal(autoTurn(almostWon),'complete');
+  assert.equal(almostWon.phase,'reward');
+  assert.equal(almostWon.battle.turn,1);
+});
+
+test('Auto turn completes pending discards and keeps choices the player already selected', () => {
+  const game = fight();
+  const {battle} = game;
+  battle.pending = {candidates:[0,1], selected:new Set([0]), min:1, max:1};
+  const actions = [];
+  assert.ok(playCombatStep(game,action => actions.push(action)));
+  assert.deepEqual(actions,['confirm-discard']);
+  assert.equal(battle.pending,null);
+
+  battle.pending = {candidates:[0,1], selected:new Set(), min:1, max:1};
+  battle.enemies[0].hp = 100;
+  assert.equal(autoTurn(game),'complete');
+  assert.equal(game.phase,'battle');
+  assert.equal(battle.turn,2);
+  assert.equal(battle.pending,null);
+});
+
+test('Auto battle stops on victory, defeat, or escape and does not claim rewards', () => {
+  const winner = fight();
+  assert.equal(autoBattle(winner),'complete');
+  assert.equal(winner.phase,'reward');
+  assert.equal(winner.rewardXp,40);
+  assert.ok(winner.levelUpReward);
+  assert.equal(winner.gold,99);
+  assert.equal(winner.rewardGoldClaimed,false);
+  assert.equal(winner.deck.length,9);
+  const resumed = decodeRun(encodeRun(winner));
+  assert.equal(resumed.phase,'reward');
+  assert.ok(resumed.takeRewardGold());
+  assert.equal(resumed.takeRewardGold(),false);
+
+  const loser = fight();
+  loser.hp = 1;
+  loser.battle.dice = [];
+  loser.battle.enemies[0].hp = 100;
+  loser.battle.enemies[0].strength = 100;
+  assert.equal(autoBattle(loser),'complete');
+  assert.equal(loser.phase,'defeat');
+  assert.equal(loser.xp,0);
+
+  const escaped = fight();
+  Object.assign(escaped.battle.enemies[0],{hp:0,escaped:true});
+  assert.equal(autoBattle(escaped),'complete');
+  assert.equal(escaped.phase,'map');
+  assert.equal(escaped.xp,0);
+});
+
+test('automation hands control back when a discard cannot finish or the decision budgets are reached', () => {
+  const stalled = fight();
+  stalled.battle.pending = {candidates:[], selected:new Set(), min:1, max:1};
+  assert.equal(autoBattle(stalled),'stalled');
+  assert.equal(stalled.phase,'battle');
+  assert.equal(stalled.battle.turn,1);
+
+  const busy = fight();
+  busy.battle.hand.fill(null);
+  let decisions = 0;
+  busy.reroll = () => { decisions++; return busy.battle.dice[0]; };
+  assert.equal(autoTurn(busy),'complete');
+  assert.equal(decisions,64);
+  assert.equal(busy.battle.turn,2);
+
+  const endless = fight();
+  endless.battle.hand.fill(null);
+  endless.enemyTurn = () => {};
+  assert.equal(autoBattle(endless),'limit');
+  assert.equal(endless.phase,'battle');
+  assert.equal(endless.battle.turn,101);
+  assert.equal(endless.xp,0);
+});
+
+test('Win fight applies normal, elite, and event rewards exactly once', () => {
+  for (const [key,xp] of [['sludge',40],['serpent-ring',65],['foundry-duel',40]]) {
+    const game = fight(key,'knight',{victoryHeal:4});
+    game.hp = 20;
+    const {battle} = game;
+    battle.pending = {candidates:[0], selected:new Set(), min:1, max:1};
+    Object.assign(battle.enemies[0],{stolenGold:7,revive:1,fuse:1,form:'ignored'});
+    if (battle.enemies.length > 1) Object.assign(battle.enemies[1],{hp:0,escaped:true,stolenGold:4});
+    assert.ok(game.winFight());
+    assert.equal(game.phase,'reward');
+    assert.equal(game.hp,24);
+    assert.equal(game.rewardXp,xp);
+    assert.equal(game.gold,106);
+    assert.equal(battle.pending,null);
+    assert.ok(battle.enemies.every(enemy => !enemy.hp && !enemy.revive && !enemy.fuse && !enemy.form));
+    const saved = encodeRun(game);
+    assert.equal(game.winFight(),false);
+    assert.equal(encodeRun(game),saved);
+    assert.equal(!!game.rewardRelic,battle.kind === 'elite');
+    assert.ok(game.takeRewardGold());
+    assert.equal(game.takeRewardGold(),false);
+  }
+});
+
+test('Win fight clears boss phases and routes through the usual act rewards or campaign victory', () => {
+  for (const [turn,xp,relic] of [[16,105,'emberCore'],[32,155,'forgeCore'],[48,0,undefined]]) {
+    const game = new Game(seededRandom('boss-controls'));
+    game.map.turn = turn - 1;
+    assert.ok(game.startBoss());
+    game.hp = 10;
+    Object.assign(game.battle.enemies[0],{hp:0,form:'ignored',fuse:1});
+    assert.ok(game.winFight());
+    assert.equal(game.rewardXp,xp);
+    assert.equal(game.rewardRelic,relic);
+    if (turn < 48) {
+      assert.equal(game.phase,'reward');
+      assert.equal(game.hp,game.maxHp);
+      assert.equal(game.rewardCards.length,3);
+    } else {
+      assert.equal(game.phase,'victory');
+      assert.equal(game.level,1);
+      assert.equal(game.levelUpReward,undefined);
+    }
+    assert.equal(game.winFight(),false);
+  }
+});

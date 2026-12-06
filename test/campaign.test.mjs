@@ -5,13 +5,22 @@ import {cards,characters,events} from '../content.mjs';
 import {encounterPools,encounters,foes} from '../encounters.mjs';
 import {Game,enemyIntent,seededRandom} from '../game.mjs';
 import {ordinaryRelics,relics} from '../relics.mjs';
+import {cardRarityWeights, fightXp, xpToNextLevel} from '../progression.mjs';
 
 const run = (seed = 'campaign',character = 'knight') => new Game(seededRandom(seed),character);
-const accessible = game => game.map.tiles.filter(tile => frontier(game.map).has(tile.id));
+function accessible(game) {
+  const reachable = frontier(game.map);
+  return game.map.tiles.filter(tile => reachable.has(tile.id));
+}
 
 function finishFight(game) {
   for (const foe of game.battle.enemies) foe.hp = 0;
   assert.ok(game.clearBattleIfDone());
+}
+
+function leaveSpoils(game) {
+  while (game.openLevelUpReward()) assert.ok(game.takeLevelUpCard(game.levelUpReward.options[0]));
+  assert.ok(game.leaveRewards());
 }
 
 function finishRoom(game) {
@@ -19,7 +28,7 @@ function finishRoom(game) {
   if (game.phase === 'event') game.takeEvent(game.event.options.find(option => game.canEvent(option[2]))[2]);
   if (game.phase === 'choice') game.choose(game.choice.options[0]?.id ?? game.choice.options[0]);
   if (game.phase === 'battle') finishFight(game);
-  if (game.phase === 'reward') game.leaveRewards();
+  if (game.phase === 'reward') leaveSpoils(game);
   if (game.phase === 'shop') game.leaveShop();
   if (game.phase === 'treasure') game.takeTreasure();
   if (game.phase === 'camp') game.camp(true);
@@ -34,10 +43,12 @@ test('Reedmark board is reproducible, connected, and reveals only the expected t
     const counts = {};
     for (const tile of map.tiles) (counts[tile.kind] ??= []).push(tile);
     assert.deepEqual(Object.fromEntries(Object.entries(counts).map(([key,tiles]) => [key,tiles.length])),
-      {center:1,normal:54,event:38,elite:12,camp:10,shop:6,mountain:6});
+      {center:1,normal:64,event:28,elite:12,camp:10,shop:6,mountain:6});
     assert.equal(explorationDistance(map).size,121);
     const reachable = frontier(map);
     assert.equal(reachable.size,6);
+    const openingEvents = counts.event.filter(tile => reachable.has(tile.id)).length;
+    assert.ok(openingEvents === 1 || openingEvents === 2);
     for (const tile of map.tiles) {
       const expected = tile.id === CENTER ? 'cleared' : reachable.has(tile.id) ||
         ['elite','camp','shop','mountain'].includes(tile.kind) ? tile.kind : 'unknown';
@@ -125,34 +136,36 @@ test('elite and event fights leave the normal count untouched and all bags are i
     const before = [...first.normalFights];
     assert.ok(first.startBattle(encounter));
     finishFight(first);
-    assert.ok(first.leaveRewards());
+    leaveSpoils(first);
     assert.deepEqual(first.normalFights,before);
   }
 });
 
-test('gold, optional cards, relics and exhausted treasure resolve once', () => {
+test('gold, level-up cards, relics and exhausted treasure resolve once', () => {
   const game = run();
   assert.equal(game.gold,99);
   game.addRelic('bounty');
   game.startBattle('sludge');
   finishFight(game);
   assert.ok(game.rewardGold >= 15 && game.rewardGold <= 25);
-  assert.equal(game.rewardCards.length,3);
-  assert.equal(new Set(game.rewardCards).size,3);
+  assert.equal(game.rewardCards.length,0);
   assert.equal(game.rewardRelic,undefined);
   assert.equal(game.gold,99);
   assert.equal(game.takeRewardRelic(),false);
   assert.equal(game.takeReward('invalid'),false);
-  const key = game.rewardCards[0];
-  assert.ok(game.takeReward(key));
+  assert.equal(game.leaveRewards(),false);
+  assert.ok(game.openLevelUpReward());
+  assert.equal(new Set(game.levelUpReward.options).size,3);
+  const [key,other] = game.levelUpReward.options;
+  assert.ok(game.takeLevelUpCard(key));
   assert.deepEqual(game.deck.at(-1),{id:game.id,key,up:false});
-  assert.equal(game.takeReward(game.rewardCards[1]),false);
+  assert.equal(game.takeLevelUpCard(other),false);
   assert.equal(game.phase,'reward');
   assert.ok(game.takeRewardGold());
   assert.equal(game.takeRewardGold(),false);
   const gold = 99 + game.rewardGold;
   assert.equal(game.gold,gold);
-  assert.ok(game.leaveRewards());
+  leaveSpoils(game);
 
   game.startBattle('serpent-ring');
   game.dropRelic = () => 'windfall';
@@ -164,7 +177,7 @@ test('gold, optional cards, relics and exhausted treasure resolve once', () => {
   assert.equal(game.takeRewardRelic(),false);
   assert.equal(game.gold,gold+150);
   assert.equal(game.relics.length,2);
-  assert.ok(game.leaveRewards());
+  leaveSpoils(game);
   assert.equal(game.takeRewardGold(),false);
   assert.equal(game.gold,gold+150);
   delete game.dropRelic;
@@ -173,7 +186,7 @@ test('gold, optional cards, relics and exhausted treasure resolve once', () => {
   game.startBattle('serpent-ring');
   finishFight(game);
   assert.equal(game.rewardRelic,undefined);
-  assert.ok(game.leaveRewards());
+  leaveSpoils(game);
   const tile = accessible(game).find(tile => tile.kind === 'normal' || tile.kind === 'event');
   tile.chest = 0;
   assert.ok(game.explore(tile.id));
@@ -181,6 +194,147 @@ test('gold, optional cards, relics and exhausted treasure resolve once', () => {
   assert.equal(game.treasure,undefined);
   assert.ok(game.takeTreasure());
   assert.equal(game.takeTreasure(),false);
+});
+
+test('combat XP increases by act, rounds up with Growth, and is awarded once', () => {
+  assert.equal(Array.from({length:19},(_,i) => xpToNextLevel(i+1)).reduce((sum,xp) => sum + xp,0),2079);
+  for (const [act,expected] of [[1,[40,65,105]],[2,[60,90,155]],[3,[80,115,0]]]) {
+    assert.deepEqual(['normal','elite','boss'].map(kind => fightXp(act,kind)),expected);
+    assert.equal(fightXp(act,'event'),expected[0]);
+  }
+  assert.equal(fightXp(2,'elite',10),99);
+
+  const game = new Game(seededRandom('growth'),'knight',{growth:1});
+  game.startBattle('sludge');
+  finishFight(game);
+  assert.equal(game.rewardXp,41);
+  assert.equal(game.level,3);
+  assert.equal(game.xp,21);
+  assert.deepEqual(game.levelUpRewards.map(reward => reward.level),[2,3]);
+  finishFight(game);
+  assert.equal(game.xp,21);
+  assert.equal(game.levelUpRewards.length,2);
+  leaveSpoils(game);
+
+  game.map.turn = BOSS_TURNS.at(-1) - 1;
+  assert.ok(game.startBoss());
+  finishFight(game);
+  assert.equal(game.phase,'victory');
+  assert.equal(game.rewardXp,0);
+  assert.equal(game.xp,21);
+  assert.equal(game.levelUpRewards.length,0);
+});
+
+test('defeat and full enemy escape grant no XP or level rewards', () => {
+  for (const result of ['defeat','map']) {
+    const game = run();
+    game.startBattle('sludge');
+    if (result === 'defeat') game.hp = 0;
+    else game.battle.enemies.forEach(enemy => { enemy.escaped = true; });
+    finishFight(game);
+    assert.equal(game.phase,result);
+    assert.equal(game.xp,0);
+    assert.equal(game.level,1);
+    assert.equal(game.levelUpRewards.length,0);
+  }
+});
+
+test('level-up charges are run-scoped, and Skip can earn another level', () => {
+  const game = new Game(seededRandom('charges'),'warrior',{growth:20,skips:1,bans:1,rerolls:1});
+  game.map.turn = 16;
+  game.startBattle('serpent-ring');
+  finishFight(game);
+  assert.ok(game.openLevelUpReward());
+  const offer = game.levelUpReward.options;
+  assert.ok(game.openLevelUpReward());
+  assert.equal(game.levelUpReward.options,offer);
+  assert.ok(game.rerollLevelUp());
+  assert.equal(game.stats.rerolls,0);
+  assert.equal(game.rerollLevelUp(),false);
+  assert.ok(game.levelUpReward.options.every(key => !offer.includes(key)));
+  const banned = game.levelUpReward.options[0];
+  const deckSize = game.deck.length;
+  assert.ok(game.banishLevelUpCard(banned));
+  assert.equal(game.stats.bans,0);
+  assert.equal(game.deck.length,deckSize);
+  assert.equal(game.xp,33);
+  assert.equal(game.level,4);
+  assert.ok(game.openLevelUpReward());
+  assert.ok(!game.levelUpReward.options.includes(banned));
+  assert.equal(game.banishLevelUpCard(game.levelUpReward.options[0]),false);
+  assert.equal(game.skipXp,7);
+  assert.ok(game.skipLevelUp());
+  assert.equal(game.stats.skips,0);
+  assert.equal(game.level,5);
+  assert.equal(game.xp,4);
+  assert.equal(game.deck.length,deckSize);
+  assert.deepEqual(game.levelUpRewards.map(reward => reward.level),[4,5]);
+  while (game.openLevelUpReward()) {
+    const {options} = game.levelUpReward;
+    assert.equal(game.skipLevelUp(),false);
+    assert.ok(options.every(key => key !== banned && Object.values(game.pool).flat().includes(key)));
+    assert.ok(game.takeLevelUpCard(options[0]));
+  }
+  assert.ok(game.leaveRewards());
+  assert.equal(game.bannedCards.has(banned),true);
+  assert.equal(run().bannedCards.size,0);
+});
+
+test('bans leave at least one pick and Luck shifts both rarer card weights', () => {
+  const game = new Game(seededRandom('last-card'),'knight',{bans:2,rerolls:1});
+  const pool = Object.values(game.pool).flat();
+  for (const key of pool.slice(1)) game.bannedCards.add(key);
+  game.startBattle('sludge');
+  finishFight(game);
+  assert.ok(game.openLevelUpReward());
+  assert.deepEqual(game.levelUpReward.options,[pool[0]]);
+  assert.ok(game.rerollLevelUp());
+  assert.deepEqual(game.levelUpReward.options,[pool[0]]);
+  assert.equal(game.banishLevelUpCard(pool[0]),false);
+  assert.equal(game.stats.bans,2);
+  leaveSpoils(game);
+
+  assert.deepEqual(cardRarityWeights(3,37,-5,0),{rare:0,uncommon:35,common:65});
+  const share = (weights,tier) => weights[tier] / Object.values(weights).reduce((sum,x) => sum+x,0);
+  const base = cardRarityWeights(10,40,0,0);
+  const lucky = cardRarityWeights(10,40,0,100);
+  for (const tier of ['uncommon','rare']) assert.ok(share(lucky,tier) > share(base,tier));
+  assert.ok(share(lucky,'common') < share(base,'common'));
+
+  for (const [luck,expected] of [[0,'uncommon'],[100,'rare']]) {
+    const player = new Game(seededRandom('luck'),'knight',{luck});
+    player.rareOffset = 0;
+    player.draftRng = () => .04;
+    player.startBattle('sludge');
+    finishFight(player);
+    assert.ok(player.openLevelUpReward());
+    assert.equal(cards[player.levelUpReward.options[0]].rarity,expected);
+  }
+});
+
+test('a neutral frontier route reaches the final boss at median level 20', () => {
+  const beforeFinal = BOSS_TURNS.at(-1) - 1;
+  const levels = Array.from({length:128},(_,seed) => {
+    const game = run('pacing-' + seed);
+    const route = seededRandom('route-' + seed);
+    while (game.map.turn < beforeFinal) {
+      if (game.bossReady) assert.ok(game.startBoss());
+      else {
+        const tiles = accessible(game);
+        assert.ok(game.explore(tiles[Math.floor(route() * tiles.length)].id));
+      }
+      // Measure required map combat; optional event fights add XP to this baseline.
+      if (game.phase === 'event') game.advance();
+      if (game.phase === 'battle') finishFight(game);
+      if (game.phase === 'reward') leaveSpoils(game);
+      if (game.phase === 'shop') game.leaveShop();
+      if (game.phase === 'camp') game.camp(true);
+      if (game.phase === 'treasure') game.takeTreasure();
+    }
+    assert.ok(game.bossReady);
+    return game.level;
+  }).sort((a,b) => a-b);
+  assert.equal(levels[levels.length / 2],20);
 });
 
 test('treasure uses Reedmark thresholds and falls back when a rarity is exhausted', () => {
@@ -308,7 +462,7 @@ test('all encounters are present in independent seeded bags or offered by an eve
       }
       finishFight(game);
       assert.equal(game.phase,'reward');
-      game.leaveRewards();
+      leaveSpoils(game);
     }
   }
   // Stamp Mill draws one of four reserves per fight.

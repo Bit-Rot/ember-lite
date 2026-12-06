@@ -6,19 +6,30 @@ import {Game, canUpgrade, countdownCost, enemyIntent, reuseCount, seededRandom, 
 import {icon} from './icons.mjs';
 import {showCampaignMap} from './map-view.mjs';
 import {enemyIntentKinds,enemyPowers,obstructions,playerPowers} from './enemy-rules.mjs';
+import {autoBattle, autoTurn} from './combat-ai.mjs';
+import {progressionOptions,stepProgression} from './progression.mjs';
+import {PROFILE_KEY,RUN_KEY,decodeProfile,decodeRun,encodeProfile,encodeRun,isActiveRun} from './run-storage.mjs';
 
 const seed = new URLSearchParams(location.search).get('seed');
-const newGame = character => new Game(seed ? seededRandom(seed) : Math.random, character);
+const newGame = character => new Game(seededRandom(seed ?? crypto.getRandomValues(new Uint32Array(1))[0]),character,progression);
 let game = null;
+let menuScreen = 'main-menu';
+let activeRun = null;
+let progression = decodeProfile(null);
+let observedRun = null;
 let selectedDie = null;
 let drag = null;
 let suppressClick = false;
 let stopMapLayout = null;
+let levelUpPicker = false;
+let banishing = false;
 const diePositions = new Map();
 
 const hudStats = document.querySelector('#hud-stats');
 const runMenu = document.querySelector('#run-menu');
 const menuButton = runMenu.querySelector('summary');
+const pauseRun = document.querySelector('#pause-run');
+const storageNotice = document.querySelector('#storage-notice');
 const trail = document.querySelector('#trail');
 const room = document.querySelector('#room');
 const rewards = document.querySelector('#combat-rewards');
@@ -26,6 +37,9 @@ const rewardOffers = document.querySelector('#reward-offers');
 const rewardPicker = document.querySelector('#card-reward');
 const rewardUpgrades = document.querySelector('#reward-upgrades');
 const rewardOptions = document.querySelector('#reward-cards');
+const rewardTitle = document.querySelector('#reward-cards-title');
+const levelUpActions = document.querySelector('#level-up-actions');
+const abandonDialog = document.querySelector('#abandon-run');
 const inspect = document.querySelector('#inspect');
 const gallery = document.querySelector('#card-gallery');
 const galleryClose = document.querySelector('#gallery-close');
@@ -35,6 +49,47 @@ const galleryCards = document.querySelector('#gallery-cards');
 const say = message => { document.querySelector('#announcer').textContent = message; };
 const disabled = condition => condition ? ' disabled' : '';
 
+function showStorageMessage(message) {
+  storageNotice.textContent = message;
+  storageNotice.hidden = !message;
+  if (message) say(message);
+}
+
+function loadRun(json) {
+  observedRun = json;
+  activeRun = decodeRun(json);
+  if (json && !activeRun) showStorageMessage('The saved run could not be loaded.');
+}
+
+function writeActiveRun() {
+  try {
+    const stored = localStorage.getItem(RUN_KEY);
+    if (stored !== observedRun) {
+      showStorageMessage('The saved run changed in another tab.');
+      loadRun(stored);
+      goToMainMenu();
+      return false;
+    }
+    if (activeRun) {
+      const snapshot = encodeRun(activeRun);
+      localStorage.setItem(RUN_KEY,snapshot);
+      observedRun = snapshot;
+    } else {
+      localStorage.removeItem(RUN_KEY);
+      observedRun = null;
+    }
+    if (storageNotice.textContent === 'The saved run could not be loaded.') showStorageMessage('');
+  } catch {
+    showStorageMessage('The run could not be saved to this browser.');
+  }
+  return true;
+}
+
+function saveGameplay() {
+  activeRun = isActiveRun(game) ? game : null;
+  return writeActiveRun();
+}
+
 function button(label, action, value = '', classes = 'button', locked = false, glyph = '', accessible = '') {
   return '<button type="button" class="' + classes + '" data-action="' + action +
     '" data-value="' + value + '"' + disabled(locked) + (accessible ? ' aria-label="' + accessible + '"' : '') +
@@ -42,6 +97,7 @@ function button(label, action, value = '', classes = 'button', locked = false, g
 }
 
 function renderHud() {
+  pauseRun.hidden = !isActiveRun(game);
   hudStats.hidden = trail.hidden = !game;
   if (!game) {
     hudStats.replaceChildren();
@@ -56,6 +112,7 @@ function renderHud() {
   trail.innerHTML = '<span class="act-label">Act ' + ['I','II','III'][game.act-1] + '</span>' +
     '<span>Map turn <b>' + game.map.turn + '</b></span>' +
     '<span class="boss-deadline">' + icon('crown') + (deadline ? 'Boss at turn ' + deadline : 'Final boss reached') + '</span>' +
+    '<span class="level-progress"><b>Lv ' + game.level + '</b> · ' + game.xp + '/' + game.nextLevelXp + ' XP</span>' +
     (game.phase === 'battle' ? button('Statuses','inspect','statuses','hud-button',false,'question') : '');
 
 }
@@ -351,6 +408,8 @@ function combatView(animate) {
     (pending ? button(pending.min ? 'Discard' : 'Discard ' + pending.selected.size, 'confirm-discard','','button primary',pending.selected.size < pending.min) :
       button('End turn','end-turn','','button primary')) + '</div></div>' +
     (pending ? '<div class="pending-note">' + (pending.min ? 'Choose a card to discard' : 'Choose up to two cards to discard') + '</div>' : '') +
+    (game.phase === 'battle' ? '<div class="battle-assist" role="group" aria-label="Battle assistance">' +
+      button('Auto turn','auto-turn') + button('Auto battle','auto-battle') + button('Win fight','win-fight') + '</div>' : '') +
     '<div class="hand" aria-label="Hand">' + battle.hand.map(combatCard).join('') + '</div></div>' +
     parked.map(die => dieFace(die)).join('') + '</section>';
 }
@@ -383,7 +442,7 @@ function rewardCards(keys, action, up = false) {
 }
 
 function renderRewards() {
-  const {rewardGold, rewardGoldClaimed, rewardRelic, rewardCard} = game;
+  const {rewardGold, rewardGoldClaimed, rewardRelic, rewardCard, levelUpReward} = game;
   const offers = [];
   if (rewardGold) {
     offers.push(offer(rewardGold + ' gold',rewardGoldClaimed ? 'Claimed' : '',
@@ -394,32 +453,64 @@ function renderRewards() {
     const claimed = game.has(rewardRelic);
     offers.push(offer(relic.name,claimed ? 'Claimed' : relic.text,relic.icon,'reward-relic','',claimed,claimed));
   }
-  offers.push(offer('Card reward',rewardCard ? cards[rewardCard].name + ' added to deck' : '',
-    'deck','open-reward-cards','',!!rewardCard,!!rewardCard));
+  if (levelUpReward) {
+    const pending = game.levelUpRewards.length;
+    offers.push(offer('Level ' + levelUpReward.level + ' card reward',
+      pending > 1 ? pending + ' level-up rewards to resolve' : '',
+      'deck','open-level-up-cards',''));
+  }
+  if (game.rewardCards.length) {
+    offers.push(offer('Boss card reward',rewardCard ? cards[rewardCard].name + ' added to deck' : '',
+      'deck','open-reward-cards','',!!rewardCard,!!rewardCard));
+  }
   rewardOffers.innerHTML = offers.join('');
-  rewardOffers.querySelector('[data-action="open-reward-cards"]').setAttribute('aria-haspopup','dialog');
+  for (const trigger of rewardOffers.querySelectorAll('[data-action^="open-"]')) {
+    trigger.setAttribute('aria-haspopup','dialog');
+  }
+  rewards.querySelector('#reward-xp').textContent = '+' + game.rewardXp + ' XP';
+  const healing = rewards.querySelector('#reward-heal');
+  healing.hidden = game.battle.kind !== 'boss' && !game.rewardHealing;
+  healing.textContent = game.battle.kind === 'boss' ? 'Fully healed.' : 'Healed ' + game.rewardHealing + ' HP.';
+  rewards.querySelector('[data-action="leave-rewards"]').disabled = !!levelUpReward;
   if (!rewards.open) {
     const boss = game.battle.kind === 'boss';
     const title = rewards.querySelector('h2');
     title.textContent = boss ? 'Act cleared' : 'Spoils';
-    rewards.querySelector('#reward-heal').hidden = !boss;
     rewards.showModal();
     title.focus();
-  } else {
+  } else if (!rewardPicker.open) {
     rewards.querySelector('.offer:not(:disabled), .scene-footer button').focus();
   }
 }
 
 function renderRewardCards() {
-  rewardOptions.innerHTML = cardGrid(game.rewardCards.map(key =>
-    cardOption({key,up:rewardUpgrades.checked && canUpgrade({key})},'reward',key)));
+  const reward = levelUpPicker ? game.levelUpReward : null;
+  const options = reward?.options ?? game.rewardCards;
+  const action = reward ? (banishing ? 'banish-level-up' : 'take-level-up') : 'reward';
+  rewardTitle.textContent = reward ? 'Level ' + reward.level + ' · Choose a card' : 'Choose a card';
+  rewardPicker.querySelector('#banish-instructions').hidden = !banishing;
+  rewardOptions.innerHTML = cardGrid(options.map(key =>
+    cardOption({key,up:rewardUpgrades.checked && canUpgrade({key})},action,key)));
+  const controls = [];
+  if (banishing) {
+    controls.push(button('Cancel banish','toggle-banish'));
+  } else if (reward) {
+    const {skips, rerolls, bans} = game.stats;
+    if (skips > 0) controls.push(button('Skip +' + game.skipXp + ' XP (' + skips + ')','skip-level-up'));
+    if (rerolls > 0) controls.push(button('Reroll (' + rerolls + ')','reroll-level-up'));
+    if (game.canBanishLevelUp) controls.push(button('Banish (' + bans + ')','toggle-banish'));
+  }
+  levelUpActions.innerHTML = controls.join('');
 }
 
-function openRewardCards() {
+function openRewardCards(forLevelUp) {
+  if (forLevelUp && (!game.openLevelUpReward() || !saveGameplay())) return;
+  levelUpPicker = forLevelUp;
+  banishing = false;
   rewardUpgrades.checked = false;
   renderRewardCards();
   rewardPicker.showModal();
-  rewardPicker.querySelector('h2').focus();
+  rewardTitle.focus();
 }
 
 function relicTile(key) {
@@ -447,11 +538,34 @@ function shopView() {
     button('Leave shop','leave-shop','','button primary'),'shop-scene','','coin');
 }
 
+function progressionView() {
+  const rows = Object.entries(progressionOptions).map(([key,{label,steps,unit = ''}]) => {
+    const value = progression[key];
+    return '<div class="progression-row"><span id="' + key + '-label">' + label + '</span>' +
+      '<div class="stat-stepper" role="group" aria-labelledby="' + key + '-label">' +
+      button('−','decrease-stat',key,'button',value === steps[0],'','Decrease ' + label) +
+      '<output>' + value + unit + '</output>' +
+      button('+','increase-stat',key,'button',value === steps.at(-1),'','Increase ' + label) +
+      '</div></div>';
+  });
+  return screen('Progression','<div class="progression-list">' + rows.join('') + '</div>',
+    button('Back','main-menu','back'),'progression-screen');
+}
+
 function roomView(phase,animate) {
   switch (phase) {
+    case 'main-menu':
+      return screen('Main Menu','<div class="main-menu-actions">' +
+        button(activeRun ? 'Continue' : 'New Game',activeRun ? 'continue-run' : 'new-game','','button primary') +
+        button('Abandon Run','abandon-run','','button',!activeRun) +
+        button('Progression','progression','','button',!!activeRun) +
+        button('Achievements','achievements') + '</div>','','main-menu');
+    case 'progression': return progressionView();
+    case 'achievements': return screen('Achievements','',button('Back','main-menu','back'),'main-menu');
     case 'character-select':
       return screen('Choose a character','<div class="run-characters">' + Object.entries(characters).map(([key,character]) =>
-        button(portrait(key) + character.name,'character',key,'button character-choice')).join('') + '</div>','','character-select');
+        button(portrait(key) + character.name,'character',key,'button character-choice')).join('') + '</div>',
+      button('Back','main-menu','back'),'character-select');
     case 'battle':
     case 'reward': return combatView(animate);
     case 'event':
@@ -481,7 +595,7 @@ function roomView(phase,animate) {
     case 'victory':
     case 'defeat': {
       const win = game.phase === 'victory';
-      return screen(win ? 'Campaign cleared' : 'Run ended','',button('New run','restart','','button primary'),'ending',
+      return screen(win ? 'Campaign cleared' : 'Run ended','',button('Main Menu','main-menu','end','button primary'),'ending',
         encounters[game.battle.encounter].name + (win ? ' defeated' : ' defeated you'),win ? 'crown' : 'flame');
     }
     default: return '';
@@ -495,7 +609,7 @@ function render({animate = false, focus = null} = {}) {
     drag = null;
   }
   renderHud();
-  const phase = game?.phase ?? 'character-select';
+  const phase = game?.phase ?? menuScreen;
   if (phase !== 'reward' && rewards.open) {
     if (rewardPicker.open) rewardPicker.close();
     rewards.close();
@@ -592,8 +706,64 @@ function selectDie(id) {
   render({focus:'[data-die="' + id + '"]'});
 }
 
+function goToMainMenu() {
+  runMenu.open = false;
+  if (abandonDialog.open) abandonDialog.close();
+  game = null;
+  menuScreen = 'main-menu';
+  selectedDie = null;
+  diePositions.clear();
+  suppressClick = false;
+  if (inspect.open) inspect.close();
+  inspect.replaceChildren();
+  render({focus:'h1'});
+}
+
+function handleMenuAction(action, value) {
+  if (action === 'main-menu') {
+    goToMainMenu();
+  } else if (action === 'continue-run' && activeRun && !game && menuScreen === 'main-menu') {
+    game = activeRun;
+    render();
+  } else if (action === 'new-game' && !activeRun && !game && menuScreen === 'main-menu') {
+    menuScreen = 'character-select';
+    render();
+  } else if (action === 'abandon-run' && activeRun && !game && menuScreen === 'main-menu') {
+    abandonDialog.showModal();
+  } else if (action === 'confirm-abandon' && activeRun && abandonDialog.open) {
+    activeRun = null;
+    if (writeActiveRun()) {
+      goToMainMenu();
+      say('Run abandoned.');
+    }
+  } else if (action === 'progression' && !activeRun && !game && menuScreen === 'main-menu') {
+    menuScreen = 'progression';
+    render();
+  } else if (action === 'achievements' && !game && menuScreen === 'main-menu') {
+    menuScreen = 'achievements';
+    render();
+  } else if (['increase-stat','decrease-stat'].includes(action) && !activeRun && !game && menuScreen === 'progression') {
+    if (stepProgression(progression,value,action === 'increase-stat' ? 1 : -1)) {
+      const {label,steps,unit = ''} = progressionOptions[value];
+      const choice = progression[value];
+      if (choice === steps[0]) action = 'increase-stat';
+      if (choice === steps.at(-1)) action = 'decrease-stat';
+      say(label + ' ' + choice + unit);
+      try {
+        localStorage.setItem(PROFILE_KEY,encodeProfile(progression));
+      } catch {
+        showStorageMessage('Progression could not be saved to this browser.');
+      }
+      render({focus:'[data-action="' + action + '"][data-value="' + value + '"]'});
+    }
+  } else {
+    return false;
+  }
+  return true;
+}
+
 function handleAction(action, value) {
-  if (action === 'character' && !game && Object.hasOwn(characters,value)) {
+  if (action === 'character' && !game && !activeRun && menuScreen === 'character-select' && Object.hasOwn(characters,value)) {
     game = newGame(value);
     return true;
   }
@@ -609,6 +779,10 @@ function handleAction(action, value) {
     case 'reward-gold': return game.takeRewardGold();
     case 'reward-relic': return game.takeRewardRelic();
     case 'reward': return game.takeReward(value);
+    case 'take-level-up': return game.takeLevelUpCard(value);
+    case 'skip-level-up': return game.skipLevelUp();
+    case 'reroll-level-up': return game.rerollLevelUp();
+    case 'banish-level-up': return game.banishLevelUpCard(value);
     case 'leave-rewards': return game.leaveRewards();
     case 'event': return game.takeEvent(value);
     case 'shop': return game.takeWare(value);
@@ -636,6 +810,7 @@ function settleDie(target, id, point = null) {
     if (!die) return false;
     placedDie = die.id;
   }
+  if (!saveGameplay()) return false;
   diePositions.delete(id);
   selectedDie = null;
   if (game.phase !== 'battle') diePositions.clear();
@@ -659,6 +834,27 @@ function settleDie(target, id, point = null) {
   return true;
 }
 
+function runBattleControl(action) {
+  if (game?.phase !== 'battle') return;
+  let result = 'complete';
+  if (action === 'win-fight') {
+    if (!game.winFight()) return;
+  } else {
+    result = action === 'auto-turn' ? autoTurn(game) : autoBattle(game);
+  }
+  const message = result === 'limit' ? 'Auto battle reached its turn limit. You can take over.' :
+    result === 'stalled' ? 'The AI could not finish this turn. You can take over.' :
+    game.phase === 'defeat' ? 'Fight lost.' :
+    ['reward','victory'].includes(game.phase) ? 'Fight won.' :
+    action === 'auto-turn' ? 'Auto turn complete.' : 'Auto battle complete.';
+  if (result !== 'complete' && game.phase === 'battle') game.battle.notice = message;
+  if (!saveGameplay()) return;
+  selectedDie = null;
+  diePositions.clear();
+  render({focus:'.turn-label'});
+  say(message);
+}
+
 document.addEventListener('click', event => {
   if (suppressClick && event.detail > 0) return;
   if (runMenu.open && !runMenu.contains(event.target)) runMenu.open = false;
@@ -671,18 +867,23 @@ document.addEventListener('click', event => {
   const element = event.target.closest('[data-action]');
   if (!element || element.disabled) return;
   const {action, value} = element.dataset;
-  if (action === 'reset-run' || action === 'restart') {
-    runMenu.open = false;
-    game = null;
-    selectedDie = null;
-    diePositions.clear();
-    suppressClick = false;
-    inspect.replaceChildren();
-    render({focus:'h1'});
-    if (action === 'reset-run') say('Run reset.');
+  if (handleMenuAction(action,value)) return;
+  if (['auto-turn','auto-battle','win-fight'].includes(action)) {
+    runBattleControl(action);
     return;
   }
-  if (action === 'open-reward-cards') { openRewardCards(); return; }
+  if (action === 'open-reward-cards' || action === 'open-level-up-cards') {
+    openRewardCards(action === 'open-level-up-cards');
+    return;
+  }
+  if (action === 'toggle-banish') {
+    banishing = !banishing;
+    renderRewardCards();
+    const focus = banishing ? rewardOptions.querySelector('button') :
+      levelUpActions.querySelector('[data-action="toggle-banish"]');
+    focus?.focus();
+    return;
+  }
   if (action === 'card-gallery') { openGallery(); return; }
   if (action === 'inspect') { inspectRun(value); return; }
   if (action === 'status-detail') { showStatuses(game.battle.hand[Number(value)].statuses); return; }
@@ -697,6 +898,16 @@ document.addEventListener('click', event => {
   }
   if (handleAction(action,value)) {
     if (action === 'reward') rewardPicker.close();
+    if (action.endsWith('-level-up')) {
+      banishing = false;
+      if (game.openLevelUpReward()) {
+        renderRewardCards();
+        rewardTitle.focus();
+      } else {
+        rewardPicker.close();
+      }
+    }
+    if (!saveGameplay()) return;
     if (action === 'end-turn' || game.phase !== 'battle') diePositions.clear();
     selectedDie = null;
     const animate = action === 'play' || action === 'end-turn';
@@ -836,4 +1047,22 @@ gallery.addEventListener('keydown',event => {
 galleryClose.innerHTML = icon('close');
 
 document.querySelector('.brand-mark').innerHTML = icon('flame');
+try {
+  progression = decodeProfile(localStorage.getItem(PROFILE_KEY));
+  loadRun(localStorage.getItem(RUN_KEY));
+} catch {
+  showStorageMessage('Browser storage is unavailable.');
+}
+window.addEventListener('storage',event => {
+  if (event.key === PROFILE_KEY || event.key === null) progression = decodeProfile(event.newValue);
+  if (event.key === RUN_KEY || event.key === null) {
+    const stored = localStorage.getItem(RUN_KEY);
+    if (stored === observedRun) return;
+    if (game) showStorageMessage('The saved run changed in another tab.');
+    loadRun(stored);
+    goToMainMenu();
+  } else if (!game && menuScreen === 'progression' && event.key === PROFILE_KEY) {
+    render();
+  }
+});
 render();

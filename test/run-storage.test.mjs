@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {Game, seededRandom} from '../game.mjs';
+import {normalizeProgression, progressionOptions, stepProgression} from '../progression.mjs';
+import {decodeProfile, decodeRun, encodeProfile, encodeRun, isActiveRun} from '../run-storage.mjs';
+
+const run = (stats = {}) => new Game(seededRandom('save-test'),'knight',stats);
+const parsedRun = game => JSON.parse(encodeRun(game));
+function restored(game) {
+  const copy = decodeRun(encodeRun(game));
+  assert.ok(copy);
+  assert.deepEqual(parsedRun(copy),parsedRun(game));
+  return copy;
+}
+
+function win(game) {
+  game.battle.enemies.forEach(enemy => { enemy.hp = 0; });
+  assert.ok(game.clearBattleIfDone());
+}
+
+test('profile settings default to zero, step through every rank, and survive reload', () => {
+  const settings = decodeProfile(null);
+  const expected = {
+    growth:[0,20,40,60,80,100],
+    skips:[0,2,4,6,8,10],
+    rerolls:[0,2,4,6,8,10],
+    bans:[0,2,4,6,8,10],
+    maxHpBonus:[0,5,10,15,20,25],
+    victoryHeal:[0,2,4,6],
+    goldGain:[0,20,40,60,80,100],
+  };
+  assert.deepEqual(Object.fromEntries(Object.entries(progressionOptions).map(([key,opt]) => [key,opt.steps])),expected);
+  for (const [key,steps] of Object.entries(expected)) {
+    assert.equal(settings[key],0);
+    assert.equal(stepProgression(settings,key,-1),false);
+    for (const step of steps.slice(1)) {
+      assert.ok(stepProgression(settings,key,1));
+      assert.equal(settings[key],step);
+      assert.deepEqual(decodeProfile(encodeProfile(settings)),settings);
+    }
+    assert.equal(stepProgression(settings,key,1),false);
+    for (const step of steps.slice(0,-1).reverse()) {
+      assert.ok(stepProgression(settings,key,-1));
+      assert.equal(settings[key],step);
+    }
+  }
+  assert.equal(stepProgression(settings,'luck',1),false);
+  assert.deepEqual(decodeProfile('invalid'),normalizeProgression());
+  assert.equal(normalizeProgression({growth:23,skips:8}).growth,0);
+  assert.equal(normalizeProgression({growth:23,skips:8}).skips,8);
+});
+
+test('permanent HP and charges start fresh, victory healing caps, and Gold Gain scales spoils only', () => {
+  const profile = normalizeProgression({growth:20,skips:2,rerolls:4,bans:6,maxHpBonus:5,victoryHeal:6,goldGain:20});
+  const game = run(profile);
+  assert.equal(game.hp,53);
+  assert.equal(game.maxHp,53);
+  assert.equal(game.gold,99);
+  assert.equal(game.stats.skips,2);
+  assert.equal(game.stats.rerolls,4);
+  assert.equal(game.stats.bans,6);
+  assert.ok(game.addRelic('windfall'));
+  assert.equal(game.gold,249);
+  assert.ok(game.addRelic('bounty'));
+  game.startBattle('sludge');
+  game.hp = 51;
+  const enemy = game.battle.enemies[0];
+  game.gold -= 7;
+  enemy.stolenGold = 7;
+  game.defeatEnemy(enemy);
+  assert.equal(game.gold,249);
+  game.lootRng = () => .2;
+  win(game);
+  assert.equal(game.rewardGold,20); // 17 base gold, including Tally Bead, plus rounded +20%.
+  assert.equal(game.rewardXp,48);
+  assert.equal(game.hp,53);
+  assert.equal(game.rewardHealing,2);
+  assert.ok(game.takeRewardGold());
+  assert.equal(game.gold,269);
+  assert.equal(game.takeRewardGold(),false);
+  game.clearBattleIfDone();
+  assert.equal(game.rewardHealing,2);
+  assert.ok(game.openLevelUpReward());
+  assert.ok(game.skipLevelUp());
+  assert.equal(game.stats.skips,1);
+  assert.equal(profile.skips,2);
+  assert.equal(run(profile).stats.skips,2);
+});
+
+test('victory healing skips defeat and escape and keeps early boss full healing', () => {
+  for (const phase of ['defeat','map','reward','victory']) {
+    const game = run({victoryHeal:6});
+    if (phase === 'reward' || phase === 'victory') {
+      game.map.turn = phase === 'reward' ? 15 : 47;
+      assert.ok(game.startBoss());
+    } else game.startBattle('sludge');
+    game.hp = phase === 'defeat' ? 0 : 10;
+    if (phase === 'map') for (const enemy of game.battle.enemies) enemy.escaped = true;
+    win(game);
+    assert.equal(game.phase,phase);
+    assert.equal(game.hp,{defeat:0,map:10,reward:48,victory:16}[phase]);
+  }
+});
+
+test('a resumed battle preserves commits, piles, collections, and future rolls', () => {
+  const game = run();
+  game.startBattle('sludge');
+  const die = game.battle.dice[0];
+  const index = game.battle.hand.findIndex((card,i) => card && game.canPlace(die.id,i,0));
+  assert.ok(game.placeDie(die.id,index,0));
+  game.battle.rodCharge.set(game.battle.hand[index].id,5);
+  const copy = restored(game);
+  assert.ok(copy.battle.waiting instanceof Set);
+  assert.equal(copy.battle.hand[index].sockets[0][0].id,die.id);
+  assert.equal(copy.battle.rodCharge.get(game.battle.hand[index].id),5);
+  assert.equal(copy.battle.aiRng,copy.enemyRng);
+  assert.equal(copy.battle.draw[0],copy.deck.find(card => card.id === copy.battle.draw[0].id));
+  for (const player of [game,copy]) {
+    assert.ok(player.reroll(player.battle.dice[0].id));
+    assert.ok(player.endTurn());
+  }
+  assert.deepEqual(parsedRun(copy),parsedRun(game));
+});
+
+test('resuming deck choices, event bags, and rewards preserves references and one-time claims', () => {
+  const game = run({skips:2,rerolls:2,bans:2});
+  game.openChoice('camp','upgrade');
+  const choice = restored(game);
+  const card = choice.choice.options[0];
+  assert.equal(card,choice.deck.find(candidate => candidate.id === card.id));
+  assert.ok(choice.choose(card.id));
+  assert.equal(card.up,true);
+  choice.event = choice.bagDraw(choice.eventStream);
+  choice.eventOffers = new Map([['new:null',['bash']]]);
+  const event = restored(choice);
+  assert.equal(event.event,event.eventStream.last);
+  assert.deepEqual(event.eventOffers.get('new:null'),['bash']);
+  for (let i = 0; i < 35; i++) assert.equal(event.bagDraw(event.eventStream),choice.bagDraw(choice.eventStream));
+
+  event.startBattle('sludge');
+  win(event);
+  assert.ok(event.takeRewardGold());
+  assert.ok(event.openLevelUpReward());
+  assert.ok(event.rerollLevelUp());
+  const banned = event.levelUpReward.options[0];
+  assert.ok(event.banishLevelUpCard(banned));
+  assert.ok(event.openLevelUpReward());
+  const reward = restored(event);
+  assert.equal(reward.takeRewardGold(),false);
+  assert.ok(reward.bannedCards.has(banned));
+  assert.equal(reward.stats.rerolls,1);
+  assert.equal(reward.stats.bans,1);
+  assert.ok(reward.skipLevelUp());
+  assert.equal(restored(reward).stats.skips,1);
+  assert.equal(decodeRun('broken'),null);
+  reward.phase = 'victory';
+  assert.equal(isActiveRun(reward),false);
+  assert.equal(decodeRun(encodeRun(reward)),null);
+});

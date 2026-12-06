@@ -13,8 +13,18 @@
       "timeout_ms": 10000
     },
     {
+      "id": "run-storage",
+      "script": "test/run-storage.test.mjs",
+      "timeout_ms": 10000
+    },
+    {
       "id": "enemy-mechanics",
       "script": "test/enemy-mechanics.test.mjs",
+      "timeout_ms": 10000
+    },
+    {
+      "id": "battle-controls",
+      "script": "test/combat-ai.test.mjs",
       "timeout_ms": 10000
     },
     {

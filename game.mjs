@@ -1,11 +1,13 @@
 import {cards, characters, events} from './content.mjs';
-import {actAt, bossDue, createCampaign, frontier, nextBoss, revealTreasureWave} from './campaign-map.mjs';
+import {actAt, BOSS_TURNS, bossDue, createCampaign, frontier, nextBoss, revealTreasureWave} from './campaign-map.mjs';
 import {encounterPools, encounters, foes} from './encounters.mjs';
 import {ordinaryRelics, relics} from './relics.mjs';
 import {statuses} from './statuses.mjs';
 import {advanceMove, initializeMove, playerPowers} from './enemy-rules.mjs';
+import {cardRarityWeights, combatGold, fightXp, normalizeProgression, xpToNextLevel} from './progression.mjs';
 
 const TABLES = {normal:[3,37], elite:[10,40], event:[3,34]};
+const CARD_RARITIES = ['rare','uncommon','common'];
 const GOLD = {normal:[10,20], elite:[25,35], event:[10,20]};
 const CARD_PRICES = {common:50, uncommon:75, rare:150};
 const RELIC_PRICES = {common:175, uncommon:225, rare:275};
@@ -21,12 +23,18 @@ const scaled = (base, strength, weak, vulnerable = 0) =>
 export function seededRandom(seed) {
   let state = 2166136261;
   for (const char of String(seed)) state = Math.imul(state ^ char.codePointAt(0), 16777619);
-  return () => {
+  return randomFromState(state);
+}
+
+export function randomFromState(state) {
+  const random = () => {
     state = (state + 0x6D2B79F5) | 0;
     let value = Math.imul(state ^ (state >>> 15), state | 1);
     value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   };
+  random.getState = () => state;
+  return random;
 }
 
 export function shuffled(items, rng) {
@@ -112,7 +120,7 @@ export function canUpgrade(card) {
 }
 
 export class Game {
-  constructor(rng = Math.random, character = 'knight') {
+  constructor(rng = Math.random, character = 'knight', startingStats = {}) {
     const {starters, pool} = characters[character];
     this.rng = rng;
     const seed = Math.floor(rng() * 4294967296);
@@ -124,15 +132,21 @@ export class Game {
     this.eventStream = {items:events,bag:[],rng:seededRandom(seed + ':events')};
     this.shopRng = seededRandom(seed + ':shop');
     this.lootRng = seededRandom(seed + ':loot');
+    this.draftRng = seededRandom(seed + ':level-up');
     this.normalFights = [0,0,0];
     this.gold = 99;
     this.paidRemovals = 0;
     this.character = character;
     this.pool = pool;
     this.id = 0;
-    this.maxHp = 48;
+    this.stats = {...normalizeProgression(), luck:0, ...startingStats};
+    this.maxHp = 48 + this.stats.maxHpBonus;
     this.hp = this.maxHp;
     this.rareOffset = -5;
+    this.level = 1;
+    this.xp = 0;
+    this.levelUpRewards = [];
+    this.bannedCards = new Set();
     this.deck = starters.map(key => this.makeCard(key));
     this.relics = [];
     this.advance();
@@ -142,23 +156,94 @@ export class Game {
   sample(items, count) { return shuffled(items, this.rng).slice(0, count); }
   has(relic) { return this.relics.includes(relic); }
 
-  reward(source, forced = null) {
+  reward(source, forced = null, {levelUp = false, previous = []} = {}) {
     const options = [];
+    const rng = levelUp ? this.draftRng : this.rng;
     for (let i = 0; i < 3; i++) {
       let rarity = forced;
+      const eligible = Object.fromEntries(CARD_RARITIES.map(tier => [
+        tier, this.pool[tier].filter(key => !options.includes(key) && !(levelUp && this.bannedCards.has(key))),
+      ]));
+      const fresh = Object.fromEntries(CARD_RARITIES.map(tier => [
+        tier, eligible[tier].filter(key => !previous.includes(key)),
+      ]));
+      const pool = CARD_RARITIES.some(tier => fresh[tier].length) ? fresh : eligible;
       if (!rarity) {
         const [rare, uncommon] = TABLES[source];
         const offset = source === 'event' ? 0 : this.rareOffset;
-        const roll = this.rng() * 100;
-        rarity = roll < rare + offset ? 'rare' : roll < rare + offset + uncommon ? 'uncommon' : 'common';
-        if (source === 'normal' || source === 'elite') {
-          this.rareOffset = rarity === 'rare' ? -5 : Math.min(40, this.rareOffset + 1);
+        const weights = cardRarityWeights(rare,uncommon,offset,levelUp ? this.stats.luck : 0);
+        const total = CARD_RARITIES.reduce((sum,tier) => sum + (pool[tier].length ? weights[tier] : 0),0);
+        if (total) {
+          let roll = rng() * total;
+          rarity = CARD_RARITIES.find(tier => pool[tier].length && (roll -= weights[tier]) < 0);
         }
       }
-      const remaining = this.pool[rarity].filter(key => !options.includes(key));
-      options.push(this.sample(remaining, 1)[0]);
+      if (!pool[rarity]?.length) rarity = CARD_RARITIES.find(tier => pool[tier].length);
+      if (!rarity) break;
+      const candidates = pool[rarity];
+      options.push(levelUp ? candidates[Math.floor(rng() * candidates.length)] : this.sample(candidates, 1)[0]);
+      if (!forced && source !== 'event') {
+        this.rareOffset = rarity === 'rare' ? -5 : Math.min(40, this.rareOffset + 1);
+      }
     }
     return options;
+  }
+
+  get nextLevelXp() { return xpToNextLevel(this.level); }
+  get skipXp() { return Math.round(this.nextLevelXp / 5); }
+  get levelUpReward() { return this.levelUpRewards[0]; }
+
+  grantXp(amount, source) {
+    this.xp += amount;
+    while (this.xp >= this.nextLevelXp) {
+      this.xp -= this.nextLevelXp;
+      this.level++;
+      this.levelUpRewards.push({level:this.level, source, options:null});
+    }
+  }
+
+  openLevelUpReward() {
+    const reward = this.levelUpReward;
+    if (this.phase !== 'reward' || !reward) return false;
+    reward.options ??= this.reward(reward.source,null,{levelUp:true});
+    return true;
+  }
+
+  takeLevelUpCard(key) {
+    if (this.phase !== 'reward' || !this.levelUpReward?.options?.includes(key)) return false;
+    this.deck.push(this.makeCard(key));
+    this.levelUpRewards.shift();
+    return true;
+  }
+
+  skipLevelUp() {
+    const reward = this.levelUpReward;
+    if (this.phase !== 'reward' || !reward?.options || this.stats.skips <= 0) return false;
+    this.stats.skips--;
+    this.levelUpRewards.shift();
+    this.grantXp(this.skipXp,reward.source);
+    return true;
+  }
+
+  rerollLevelUp() {
+    const reward = this.levelUpReward;
+    if (this.phase !== 'reward' || !reward?.options || this.stats.rerolls <= 0) return false;
+    this.stats.rerolls--;
+    reward.options = this.reward(reward.source,null,{levelUp:true, previous:reward.options});
+    return true;
+  }
+
+  get canBanishLevelUp() {
+    return this.phase === 'reward' && !!this.levelUpReward?.options && this.stats.bans > 0 &&
+      Object.values(this.pool).flat().filter(key => !this.bannedCards.has(key)).length > 1;
+  }
+
+  banishLevelUpCard(key) {
+    if (!this.canBanishLevelUp || !this.levelUpReward.options.includes(key)) return false;
+    this.stats.bans--;
+    this.bannedCards.add(key);
+    this.levelUpRewards.shift();
+    return true;
   }
 
   get act() { return actAt(this.map.turn + Number(this.phase === 'map')); }
@@ -1243,6 +1328,7 @@ export class Game {
   }
 
   clearBattleIfDone() {
+    if (this.phase !== 'battle') return true;
     const battle = this.battle;
     if (this.hp <= 0) {
       this.hp = 0;
@@ -1259,13 +1345,36 @@ export class Game {
       this.advance();
       return true;
     }
-    const {kind} = battle;
+    return this.resolveBattleVictory();
+  }
+
+  winFight() {
+    if (this.phase !== 'battle' || this.hp <= 0) return false;
+    for (const enemy of this.battle.enemies) {
+      if (enemy.hp > 0 && !enemy.escaped) this.gold += enemy.stolenGold ?? 0;
+      enemy.hp = 0;
+      enemy.revive = 0;
+      enemy.fuse = 0;
+      delete enemy.form;
+    }
+    this.battle.pending = null;
+    this.battle.notice = '';
+    return this.resolveBattleVictory();
+  }
+
+  resolveBattleVictory() {
+    const {kind} = this.battle;
     this.rewardRelic = undefined;
     this.rewardGold = 0;
     this.rewardGoldClaimed = false;
     this.rewardCard = null;
+    this.rewardCards = [];
+    this.rewardXp = fightXp(this.act,kind,this.stats.growth);
+    const beforeHeal = this.hp;
+    if (this.stats.victoryHeal) this.heal(this.stats.victoryHeal);
+    this.rewardHealing = this.hp - beforeHeal;
     if (kind === 'boss') {
-      if (this.map.turn === 48) {
+      if (this.map.turn === BOSS_TURNS.at(-1)) {
         this.phase = 'victory';
         return true;
       }
@@ -1274,11 +1383,12 @@ export class Game {
       this.rewardCards = this.reward('normal','rare');
     } else {
       const [min,max] = GOLD[kind];
-      this.rewardGold = min + Math.floor(this.lootRng() * (max-min+1)) +
+      const baseGold = min + Math.floor(this.lootRng() * (max-min+1)) +
         5 * Number(kind !== 'event' && this.has('bounty'));
+      this.rewardGold = combatGold(baseGold,this.stats.goldGain);
       if (kind === 'elite') this.rewardRelic = this.dropRelic('elite');
-      this.rewardCards = this.reward(kind);
     }
+    this.grantXp(this.rewardXp,kind === 'boss' ? 'normal' : kind);
     this.phase = 'reward';
     return true;
   }
@@ -1302,7 +1412,7 @@ export class Game {
   }
 
   leaveRewards() {
-    if (this.phase !== 'reward') return false;
+    if (this.phase !== 'reward' || this.levelUpReward) return false;
     this.advance();
     return true;
   }

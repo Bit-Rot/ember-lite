@@ -122,6 +122,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .hud-stats[hidden], .trail[hidden] { display: none; }
 .trail {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   min-height: 49px;
@@ -182,6 +183,27 @@ h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.05; letter-spacing: -.024
   box-shadow: inset 0 0 0 2px #6136184d, 0 3px 8px #09070588;
 }
 .button:disabled { opacity: .52; }
+.button[hidden] { display: none; }
+
+.main-menu .scene-panel { max-width: 430px; }
+.main-menu-actions { display: grid; gap: 10px; }
+.progression-screen .scene-panel { max-width: 570px; }
+.progression-list { display: grid; gap: 6px; }
+.progression-row, .stat-stepper { display: flex; align-items: center; gap: 8px; }
+.progression-row {
+  justify-content: space-between;
+  padding: 8px;
+  border-bottom: 1px solid #514036;
+}
+.stat-stepper { flex: none; }
+.stat-stepper output {
+  min-width: 3.4em;
+  text-align: center;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.stat-stepper .button { min-width: 38px; padding-inline: 8px; font-size: 18px; }
+.storage-notice { margin: 8px 12px 0; text-align: center; color: var(--gold); }
 
 .character-select .scene-panel { max-width: 460px; }
 .run-characters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -404,6 +426,8 @@ h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.05; letter-spacing: -.024
 .reroll:disabled { opacity: .43; }
 .piles { flex-wrap: wrap; }
 .combat-actions { display: flex; justify-content: flex-end; }
+.battle-assist { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 auto 9px; }
+.battle-assist .button { min-height: 34px; padding: 5px 11px; font-size: 13px; }
 .pending-note { margin: -1px 0 7px; text-align: center; font-size: 14px; color: #f3c995; }
 .hand { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); width: min(100%, 1230px); margin: 0 auto; gap: clamp(4px, 1vw, 14px); }
 .hand .card { min-height: clamp(141px, 22dvh, 199px); }
@@ -581,6 +605,9 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
 #combat-rewards { width: min(94vw,450px); }
 #reward-heal { margin: 0 0 12px; color: #d7c5a6; }
 #card-reward .upgrade-toggle { margin-bottom: 10px; }
+.reward-footer, .level-up-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.level-up-actions:empty { display: none; }
+.level-progress { color: var(--gold); font-variant-numeric: tabular-nums; }
 #reward-cards .preview-slots { flex-wrap: wrap; }
 @media (max-width: 440px) {
   #reward-cards .card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }

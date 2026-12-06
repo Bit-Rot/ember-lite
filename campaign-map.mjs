@@ -60,7 +60,7 @@ export function createCampaign(seed) {
   if (mountains !== 6) throw new Error('Campaign cannot fit all mountains');
 
   const opening = shuffle(tiles.filter(tile => distance(tile) === 1),random);
-  const openingEvents = 2 + random.pick(3);
+  const openingEvents = 1 + random.pick(2);
   for (const tile of opening.slice(0,openingEvents)) tile.kind = 'event';
   const order = shuffle(tiles.filter(tile => tile.kind === 'normal' && distance(tile) >= 2),random);
   const paths = explorationDistance(map);
@@ -78,7 +78,7 @@ export function createCampaign(seed) {
   place('camp',8);
   place('shop',5);
   place('elite',11);
-  place('event',38-openingEvents);
+  place('event',28-openingEvents);
   return map;
 }
 
