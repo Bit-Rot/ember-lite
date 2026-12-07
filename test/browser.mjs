@@ -1,8 +1,4 @@
 import assert from 'node:assert/strict';
-import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
-import {extname} from 'node:path';
-import {createRequire} from 'node:module';
 import {frontier} from '../campaign-map.mjs';
 import {cards,characters} from '../content.mjs';
 import {Game,canUpgrade,enemyIntent,seededRandom} from '../game.mjs';
@@ -10,25 +6,10 @@ import {icon} from '../icons.mjs';
 import {playthrough} from './pilot.mjs';
 import {encodeRun, RUN_KEY} from '../run-storage.mjs';
 
-const require = createRequire(import.meta.url);
-const {chromium} = require(process.env.PLAYWRIGHT_CORE ?? 'playwright-core');
-const mime = {'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.webp':'image/webp','.png':'image/png'};
-const root = new URL('../',import.meta.url);
-const server = createServer(async (request,response) => {
-  const path = new URL(request.url,'http://localhost').pathname;
-  const file = new URL('.' + (path === '/' ? '/index.html' : path),root);
-  try {
-    if (!file.href.startsWith(root.href)) throw new Error('Outside the static directory');
-    const contents = await readFile(file);
-    response.writeHead(200,{'content-type':mime[extname(file.pathname)]}).end(contents);
-  } catch {
-    response.writeHead(404).end();
-  }
-});
+import {action, activate, die, openHarness, phase} from '../tools/browser-harness.mjs';
 
-await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
-const base = process.env.EMBER_ODDS_URL ?? 'http://127.0.0.1:' + server.address().port + '/';
-const browser = await chromium.launch({executablePath:process.env.CHROME_BIN});
+const {browser, server, base:localBase} = await openHarness();
+const base = process.env.EMBER_ODDS_URL ?? localBase;
 const errors = [];
 const capture = (page,name) => process.env.EMBER_ODDS_EVIDENCE ?
   page.screenshot({path:process.env.EMBER_ODDS_EVIDENCE + '/' + name + '.png'}) : undefined;
@@ -69,10 +50,6 @@ async function open(seed,width,height,character = 'knight') {
   return page;
 }
 
-const action = (page,key,value = '') => page.locator('[data-action="' + key + '"][data-value="' + value + '"]');
-const die = (page,id) => page.locator('[data-die="' + id + '"]');
-const phase = page => page.locator('#room').getAttribute('data-phase');
-const activate = (page,locator) => page.viewportSize().width < 600 ? locator.tap() : locator.click();
 
 async function buyCard(page,opening,shop,key) {
   await activate(page,action(page,'explore',opening));
@@ -81,6 +58,49 @@ async function buyCard(page,opening,shop,key) {
   await activate(page,action(page,'shop',key));
   await activate(page,action(page,'leave-shop'));
 }
+
+function warriorShopFight(key, matches) {
+  function reachableTiles(game, kind) {
+    const reach = frontier(game.map);
+    return game.map.tiles.filter(tile => reach.has(tile.id) && tile.kind === kind);
+  }
+  const start = seed => new Game(seededRandom(seed),'warrior');
+  function visit(seed,event,shop) {
+    const game = start(seed);
+    if (!game.explore(event) || !game.takeEvent('leave')) return;
+    if (shop) {
+      if (!game.explore(shop) || !game.takeWare(key)) return;
+      game.leaveShop();
+    }
+    return game;
+  }
+  for (let i = 0; i < 4000; i++) {
+    const seed = 'browser-warrior-shop-' + i;
+    for (const event of reachableTiles(start(seed),'event')) {
+      const beforeShop = visit(seed,event.id);
+      if (!beforeShop) continue;
+      for (const shop of reachableTiles(beforeShop,'shop')) {
+        const beforeFight = visit(seed,event.id,shop.id);
+        if (!beforeFight) continue;
+        for (const fight of reachableTiles(beforeFight,'normal')) {
+          const game = visit(seed,event.id,shop.id);
+          if (!game.explore(fight.id) || game.phase !== 'battle') continue;
+          const index = game.battle.hand.findIndex(card => card?.key === key);
+          if (index >= 0 && matches(game,index)) return {seed,event:event.id,shop:shop.id,fight:fight.id,key};
+        }
+      }
+    }
+  }
+  throw new Error('No browser shop fight for ' + key);
+}
+
+const warriorAnvilFight = () => warriorShopFight('anvil-drop',(game,index) => {
+  const die = game.battle.dice.find(item => item.value === 6);
+  if (!die || !game.placeDie(die.id,index,0)) return false;
+  game.endTurn();
+  return game.phase === 'battle' && game.battle.hand[index]?.sockets[0].some(item => item.id === die.id) &&
+    game.battle.dice.some(item => item.value === 6);
+});
 
 function fightFixture(label, matches) {
   for (let i = 0; i < 200; i++) {
@@ -706,9 +726,79 @@ try {
     await page.close();
   }
 
+  {
+    const {seed,event,shop,fight,key} = warriorShopFight('hot-rivet',game =>
+      game.battle.dice.some(die => die.value === 5) &&
+      game.battle.hand.some(card => card?.key === 'sundering-strike'));
+    const page = await open(seed,390,844,'warrior');
+    await buyCard(page,event,shop,key);
+    await activate(page,action(page,'explore',fight));
+    const index = name => page.locator('[data-hand]').filter({has:page.getByText(name,{exact:true})})
+      .getAttribute('data-hand');
+    const rivet = await index('Hot Rivet');
+    const strike = await index('Sundering Strike');
+    const five = page.locator('.dice-tray').getByRole('button',{name:'Die 5',exact:true}).first();
+    const id = await five.getAttribute('data-die');
+    const click = (key,value) => activate(page,action(page,key,value));
+    await activate(page,five);
+    await click('slot',rivet + ',0');
+    await click('play',rivet);
+    assert.equal(await die(page,id).getAttribute('aria-label'),'Die 6');
+    assert.equal(await page.locator('[data-waiting="' + rivet + '"]').count(),1);
+    await activate(page,die(page,id));
+    await click('slot',strike + ',0');
+    await click('play',strike);
+    assert.equal(await page.locator('[aria-label="Vulnerable 1"]').count(),1);
+    await page.close();
+  }
+
+  {
+    const {seed,event,shop,fight,key} = warriorShopFight('riposte',game =>
+      game.battle.dice.some(die => die.value % 2 === 0));
+    const page = await open(seed,1280,720,'warrior');
+    await buyCard(page,event,shop,key);
+    await activate(page,action(page,'explore',fight));
+    const card = page.locator('[data-hand]').filter({has:page.getByText('Riposte',{exact:true})});
+    const index = await card.getAttribute('data-hand');
+    await card.locator('img').evaluate(image => image.decode());
+    const die = page.locator('.dice-tray').getByRole('button',{name:/^Die [246]$/}).first();
+    await activate(page,die);
+    await activate(page,action(page,'slot',index + ',0'));
+    await activate(page,action(page,'play',index));
+    assert.equal(await page.locator('[aria-label="Riposte 6"]').count(),1);
+    await page.close();
+  }
+
+  for (const [skip,width,height] of [[false,1280,720],[true,390,844]]) {
+    const {seed,event,shop,fight,key} = warriorShopFight('workbench',game =>
+      game.battle.dice.some(die => die.value <= 2));
+    const page = await open(seed,width,height,'warrior');
+    await buyCard(page,event,shop,key);
+    await activate(page,action(page,'explore',fight));
+    const card = page.locator('[data-hand]').filter({has:page.getByText('Workbench',{exact:true})});
+    const index = await card.getAttribute('data-hand');
+    const die = page.locator('.dice-tray').getByRole('button',{name:/^Die [12]$/}).first();
+    await activate(page,die);
+    await activate(page,action(page,'slot',index + ',0'));
+    await activate(page,action(page,'play',index));
+    const confirm = action(page,'confirm-discard');
+    const count = page.locator('[title="Discard pile"] b');
+    const discarded = Number(await count.textContent());
+    assert.ok(await confirm.isDisabled());
+    assert.equal(await page.locator('[data-waiting="' + index + '"]').count(),1);
+    const candidate = page.locator('button[data-action="discard"]:enabled').first();
+    await activate(page,candidate);
+    assert.equal(await candidate.getAttribute('aria-pressed'),'true');
+    await activate(page,skip ? action(page,'skip-discard') : confirm);
+    assert.equal(Number(await count.textContent()),discarded + Number(!skip));
+    assert.equal(await action(page,'skip-discard').count(),0);
+    await noHorizontalOverflow(page);
+    await page.close();
+  }
+
   for (const config of [
     {seed:'archetype-check-84',character:'knight',key:'whirlwind',event:'0,1',shop:'0,2',fight:'1,0',width:1280,height:720},
-    {seed:'starter-check-1859',character:'warrior',key:'anvil-drop',event:'-1,1',shop:'-2,2',fight:'1,0',width:390,height:844},
+    {...warriorAnvilFight(),character:'warrior',width:390,height:844},
   ]) {
     const {seed,character,key,event,shop,fight,width,height} = config;
     const page = await open(seed,width,height,character);

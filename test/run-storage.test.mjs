@@ -18,6 +18,33 @@ function win(game) {
   assert.ok(game.clearBattleIfDone());
 }
 
+test('turn bonuses survive saved combat and older saves default safely', () => {
+  const game = run();
+  game.startBattle('sludge');
+  const defend = game.battle.hand.findIndex(card => card?.key === 'defend');
+  assert.ok(game.placeDie(game.addDie(2).id,defend,0));
+  assert.ok(game.play(defend));
+  game.battle.powers.riposte = 6;
+  assert.ok(game.reroll(game.battle.dice[0].id));
+  game.battle.countdownsCompleted = 1;
+  const copy = restored(game);
+  assert.equal(copy.battle.cardBlockGained,true);
+  assert.equal(copy.battle.powers.riposte,6);
+  assert.equal(copy.battle.riposteTriggered,false);
+  assert.equal(copy.battle.rerollsUsed,1);
+  assert.equal(copy.battle.countdownsCompleted,1);
+  const legacy = parsedRun(game);
+  for (const key of ['cardBlockGained','riposteTriggered','rerollsUsed','countdownsCompleted']) delete legacy.combat[key];
+  delete legacy.combat.powers.riposte;
+  const older = decodeRun(JSON.stringify(legacy));
+  assert.ok(older);
+  older.startTurn();
+  assert.equal(older.battle.cardBlockGained,false);
+  assert.equal(older.battle.riposteTriggered,false);
+  assert.equal(older.battle.rerollsUsed,0);
+  assert.equal(older.battle.countdownsCompleted,0);
+});
+
 test('profile settings default to zero, step through every rank, and survive reload', () => {
   const settings = decodeProfile(null);
   const expected = {
