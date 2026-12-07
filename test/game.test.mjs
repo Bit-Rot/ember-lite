@@ -288,15 +288,15 @@ test('Quick Strike and Dash take 4 or higher at both levels', () => {
   }
 });
 
-test('Bump returns one die without rerolling and the upgrade accepts 5 or higher', () => {
-  for (const [up,rejected,inputs] of [[false,6,[1,5]],[true,4,[5,6]]]) {
-    for (const input of inputs) {
+test('both Bump versions accept 5 or less and return one die without rerolling', () => {
+  for (const up of [false,true]) {
+    for (const input of [1,2,3,4,5]) {
       const {game,battle,enemy} = warriorBattle(['bump',up]);
-      const [wrong] = dice(game,rejected);
+      const [wrong] = dice(game,6);
       assert.equal(game.placeDie(wrong.id,0,0),false);
       battle.powers.flint = 3;
       cast(game,0,input);
-      assert.deepEqual(battle.dice.map(die => die.value),[up ? 6 : input + 1]);
+      assert.deepEqual(battle.dice.map(die => die.value),[Math.min(6,input + (up ? 2 : 1))]);
       assert.equal(battle.rerolls,1);
       assert.equal(enemy.hp,100);
     }
@@ -309,7 +309,7 @@ test('upgraded Bump discards after its second cast or at end of turn after one c
   assert.ok(game.endTurn());
   assert.equal(battle.hand[0],first);
 
-  cast(game,0,5);
+  cast(game,0,3);
   assert.equal(battle.hand[0],first);
   const [committed] = battle.dice;
   assert.ok(game.placeDie(committed.id,0,0));
@@ -318,7 +318,7 @@ test('upgraded Bump discards after its second cast or at end of turn after one c
   assert.notEqual(next,first);
   assert.equal(next.sockets[0].length,0);
 
-  cast(game,0,5);
+  cast(game,0,3);
   assert.equal(battle.hand[0],next);
   assert.ok(game.placeDie(battle.dice[0].id,0,0));
   assert.ok(game.play(0));

@@ -45,6 +45,24 @@ test('turn bonuses survive saved combat and older saves default safely', () => {
   assert.equal(older.battle.countdownsCompleted,0);
 });
 
+test('a saved Bump upgrade can finish a previously committed six', () => {
+  const game = new Game(seededRandom('saved-bump'),'warrior');
+  game.deck = [game.makeCard('bump',true)];
+  game.startBattle('sludge');
+  const hand = game.battle.hand[0];
+  const six = game.addDie(6);
+  assert.equal(game.canPlace(six.id,0,0),false);
+  game.battle.dice = game.battle.dice.filter(die => die.id !== six.id);
+  hand.sockets[0].push(six);
+  const copy = restored(game);
+  assert.ok(copy.play(0));
+  assert.equal(copy.battle.dice.at(-1).value,6);
+  assert.equal(copy.canPlace(copy.battle.dice.at(-1).id,0,0),false);
+  assert.ok(copy.placeDie(copy.addDie(3).id,0,0));
+  assert.ok(copy.play(0));
+  assert.equal(copy.battle.dice.at(-1).value,5);
+});
+
 test('profile settings default to zero, step through every rank, and survive reload', () => {
   const settings = decodeProfile(null);
   const expected = {

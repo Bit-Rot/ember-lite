@@ -48,7 +48,7 @@ Four Strikes, four Defends, Bump, and Sundering Strike.
 
 | Card | Base | Upgrade |
 | --- | --- | --- |
-| Bump | Accepts 5 or less. Increase the die by 1. | Accepts 5 or higher. Increase the die by 2, up to 6. **Reusable 1.** |
+| Bump | Accepts 5 or less. Increase the die by 1. | Accepts 5 or less. Increase the die by 2, up to 6. **Reusable 1.** |
 | Sundering Strike | Any die. Deal damage equal to its value. On a 6, apply 1 Vulnerable. | Apply 2 Vulnerable on a 6. |
 
 ## Equipment adaptations

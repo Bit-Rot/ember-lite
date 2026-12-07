@@ -50,7 +50,7 @@ const warriorCards = {
     upgrade:'Deal 5 damage. If you rerolled this turn, advance your closest unfinished Countdown by 3.',
     detail:'Targets the socket with the fewest pips remaining, breaking ties from left to right.',
   }),
-  bump: warriorCard('Bump','basic',skill,['5-'],'Increase the die by 1.','die', {upgrade:'Increase the die by 2, up to 6.',upgradedSlots:['5+'],upgradedReusable:1}),
+  bump: warriorCard('Bump','basic',skill,['5-'],'Increase the die by 1.','die', {upgrade:'Increase the die by 2, up to 6.',upgradedReusable:1}),
   'sundering-strike': warriorCard('Sundering Strike','basic',attack,[any],'Deal damage equal to the die’s value. On a 6, apply 1 Vulnerable.','blade', {upgrade:'Deal damage equal to the die’s value. On a 6, apply 2 Vulnerable.'}),
   'anvil-drop': warriorCard('Anvil Drop','rare',attack,['6','6'],'Deal 32 damage. Gain 6 Block.','hammer', {upgrade:'Deal 40 damage. Gain 6 Block.'}),
   brace: warriorCard('Brace','uncommon',skill,[even,even],'Double your current Block. Exhaust.','shield', {upgradedSlots:[even],oncePerBattle:true}),

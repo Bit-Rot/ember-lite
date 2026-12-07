@@ -252,7 +252,7 @@ async function checkGallery(width,height) {
   assert.match(await strike.locator('.card-text').innerText(),/plus 2/);
   assert.match(await whirlwind.locator('.card-text').innerText(),/Deal 7 damage X times to ALL enemies.*committed sixes/s);
   assert.match(await shieldbreaker.locator('.card-text').innerText(),/die’s value plus 4/);
-  assert.deepEqual(await bump.locator('.preview-slots .sr-only').allTextContents(),['5 or higher']);
+  assert.deepEqual(await bump.locator('.preview-slots .sr-only').allTextContents(),['5 or lower']);
   assert.equal(await bump.getByText('Reusable 1',{exact:true}).count(),1);
   assert.match(await bump.locator('.card-text').innerText(),/Increase the die by 2/);
   assert.match(await sundering.locator('.card-text').innerText(),/2 Vulnerable/);
@@ -686,7 +686,7 @@ try {
       assert.deepEqual(await choice.locator('.preview-slots .sr-only').allTextContents(),['5 or lower']);
       await activate(page,preview);
       assert.equal(await preview.isChecked(),true);
-      assert.deepEqual(await choice.locator('.preview-slots .sr-only').allTextContents(),['5 or higher']);
+      assert.deepEqual(await choice.locator('.preview-slots .sr-only').allTextContents(),['5 or lower']);
       assert.equal(await choice.getByText('Reusable 1',{exact:true}).count(),1);
       await noHorizontalOverflow(page);
       await capture(page,'upgrade-picker-' + width);
@@ -704,14 +704,14 @@ try {
     const bumpIndex = await bump.getAttribute('data-hand');
     assert.equal(await bump.locator('.card-name sup').count(),Number(up));
     const rerolls = await action(page,'reroll').innerText();
-    await activate(page,loose(up ? 6 : 4));
+    await activate(page,loose(4));
     await click('slot',bumpIndex + ',0');
     await click('play',bumpIndex);
     const faces = await page.locator('.dice-tray .die').evaluateAll(dice => dice.map(die => die.querySelectorAll('i').length));
-    assert.deepEqual(faces,up ? [4,3,6] : [6,3,5]);
+    assert.deepEqual(faces,up ? [6,3,6] : [6,3,5]);
     if (up) {
       assert.equal(await bump.getByText('Reusable 1',{exact:true}).count(),1);
-      await activate(page,loose(6));
+      await activate(page,loose(3));
       await click('slot',bumpIndex + ',0');
       await click('play',bumpIndex);
       assert.equal(await bump.count(),0);
