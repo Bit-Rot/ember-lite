@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {encounterPools,legacyEncounterPools} from '../encounters.mjs';
 import {Game, seededRandom} from '../game.mjs';
 import {normalizeProgression, progressionOptions, stepProgression} from '../progression.mjs';
 import {decodeProfile, decodeRun, encodeProfile, encodeRun, isActiveRun} from '../run-storage.mjs';
@@ -236,4 +237,20 @@ test('resuming deck choices, event bags, and rewards preserves references and on
   reward.phase = 'victory';
   assert.equal(isActiveRun(reward),false);
   assert.equal(decodeRun(encodeRun(reward)),null);
+});
+
+test('an old save keeps its current fight and draws a new enemy after that fight', () => {
+  const game = run();
+  game.startBattle('sludge');
+  const saved = parsedRun(game);
+  const [last,...bag] = legacyEncounterPools[0].easy;
+  Object.assign(saved.encounters[0].easy,{bag,last});
+  const copy = decodeRun(JSON.stringify(saved));
+  assert.ok(copy);
+  assert.equal(copy.battle.encounter,'sludge');
+  assert.ok(copy.endTurn());
+  const stream = copy.encounterStreams[0].easy;
+  assert.deepEqual(stream.bag,[]);
+  assert.equal(stream.last,undefined);
+  assert.ok(encounterPools[0].easy.includes(copy.bagDraw(stream)));
 });

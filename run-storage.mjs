@@ -1,5 +1,6 @@
 import {cards, characters, events} from './content.mjs';
-import {encounterPools, encounters, foes} from './encounters.mjs';
+import {actAt} from './campaign-map.mjs';
+import {encounterPools, encounters, foes, legacyEncounterPools} from './encounters.mjs';
 import {Game, randomFromState} from './game.mjs';
 import {normalizeProgression} from './progression.mjs';
 
@@ -56,6 +57,12 @@ function decodeStream(stream, items, decode = item => item) {
   return {items, bag, last, rng:decodeRandom(stream.rng)};
 }
 
+function decodeEncounterStream(saved, items, legacyItems) {
+  const decoded = decodeStream(saved,[...items,...legacyItems]);
+  return {...decoded, items, bag:decoded.bag.filter(key => items.includes(key)),
+    last:items.includes(decoded.last) ? decoded.last : undefined};
+}
+
 const eventIndex = event => event === undefined ? undefined : events.indexOf(event);
 
 export function encodeRun(game) {
@@ -103,7 +110,9 @@ export function decodeRun(json) {
         (['battle','reward'].includes(state.phase) && !combat) ||
         (state.phase === 'choice' && !Array.isArray(state.choice?.options)) ||
         (state.phase === 'shop' && !Array.isArray(state.shop?.options))) return null;
-    const event = events[saved.event];
+    const storedEvent = events[saved.event];
+    const act = actAt(state.map.turn);
+    const event = storedEvent?.act && storedEvent.act !== act ? events.find(entry => entry.act === act) : storedEvent;
     if (state.phase === 'event' && !event) return null;
     const random = Object.fromEntries(RNG_KEYS.map(key => [key,decodeRandom(rngs[key])]));
     const battle = combat ? {...combat, aiRng:random.enemyRng} : null;
@@ -115,7 +124,7 @@ export function decodeRun(json) {
       event,
       eventStream:decodeStream(saved.eventStream,events,index => events[index]),
       encounterStreams:encounterPools.map((tiers,act) => Object.fromEntries(
-        Object.entries(tiers).map(([tier,items]) => [tier,decodeStream(saved.encounters[act][tier],items)]),
+        Object.entries(tiers).map(([tier,items]) => [tier,decodeEncounterStream(saved.encounters[act][tier],items,legacyEncounterPools[act][tier])]),
       )),
     });
     if (game.phase === 'reward' && battle.kind === 'boss') game.rewardRelic = undefined;
