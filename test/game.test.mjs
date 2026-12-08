@@ -43,13 +43,14 @@ function dice(game, ...values) {
   return values.map(value => game.addDie(value));
 }
 
-test('runs open on the map with the starter deck and deal six slots in the first fight', () => {
+test('runs open on the map with the starter deck and deal four slots in the first fight', () => {
   const game = run();
   assert.equal(game.phase,'map');
   assert.equal(game.map.turn,0);
   assert.deepEqual(game.deck.map(card => card.key),[...Array(4).fill('strike'),...Array(4).fill('defend'),'bash']);
   game.startBattle('sludge');
-  assert.equal(game.battle.hand.filter(Boolean).length,6);
+  assert.equal(game.battle.hand.length,4);
+  assert.equal(game.battle.hand.filter(Boolean).length,4);
   assert.equal(game.battle.dice.length,3);
   assert.equal(game.battle.rerolls,1);
 });
@@ -177,7 +178,8 @@ test('Spider Queen cycles Sap and can win the run', () => {
 const warriorKeys = Object.values(characters.warrior.pool).flat();
 
 function warriorBattle(...specs) {
-  const game = new Game(seededRandom('warrior-rules'),'warrior');
+  const handSizeBonus = Math.max(0,specs.length - 4);
+  const game = new Game(seededRandom('warrior-rules'),'warrior',{handSizeBonus});
   game.deck = specs.map(([key, up]) => game.makeCard(key,up));
   game.startBattle('sludge');
   const enemy = game.battle.enemies[0];

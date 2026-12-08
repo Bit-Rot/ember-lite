@@ -4,7 +4,7 @@ import {encounterPools, encounters, foes} from './encounters.mjs';
 import {ordinaryRelics, relics} from './relics.mjs';
 import {statuses} from './statuses.mjs';
 import {advanceMove, initializeMove, playerPowers} from './enemy-rules.mjs';
-import {cardRarityWeights, combatGold, fightXp, normalizeProgression, xpToNextLevel} from './progression.mjs';
+import {cardRarityWeights, combatGold, fightXp, normalizeProgression, progressionOptions, xpToNextLevel} from './progression.mjs';
 
 const TABLES = {normal:[3,37], elite:[10,40], event:[3,34]};
 const CARD_RARITIES = ['rare','uncommon','common'];
@@ -12,7 +12,8 @@ const GOLD = {normal:[10,20], elite:[25,35], event:[10,20]};
 const CARD_PRICES = {common:50, uncommon:75, rare:150};
 const RELIC_PRICES = {common:175, uncommon:225, rare:275};
 const RELIC_ODDS = {elite:[55,85], shop:[55,85]};
-const BOSS_RELICS = ['emberCore','forgeCore'];
+// Keep the effect of these relics on runs that already have them.
+const OPENING_DIE_RELICS = ['emberCore','forgeCore'];
 const ENEMY_HEALTH_SCALE = 1.3;
 const ENEMY_ATTACK_SCALE = 1.12;
 const ENEMY_ATTACK_BOOST = 1.25;
@@ -249,7 +250,11 @@ export class Game {
   get act() { return actAt(this.map.turn + Number(this.phase === 'map')); }
   get bossDeadline() { return this.phase === 'battle' && this.battle.kind === 'boss' ? this.map.turn : nextBoss(this.map); }
   get bossReady() { return this.phase === 'map' && bossDue(this.map); }
-  get openingDice() { return 3 + BOSS_RELICS.filter(key => this.has(key)).length; }
+  get handSize() {
+    const {handSizeBonus} = this.stats;
+    return 4 + (progressionOptions.handSizeBonus.steps.includes(handSizeBonus) ? handSizeBonus : 0);
+  }
+  get openingDice() { return 3 + OPENING_DIE_RELICS.filter(key => this.has(key)).length; }
 
   bagDraw(stream) {
     if (!stream.bag.length) {
@@ -327,7 +332,7 @@ export class Game {
       enemies, target:0, turn:0, draw:shuffled(this.deck,this.rng), discard:[], exhaust:[],
       exerted:[], waiting:new Set(), reusableUses:new Map(), rodCharge:new Map(), ratchetCharge:new Map(), ghostCards:new Set(), fury:0, reduce:0, survive:false,
       aiRng:this.enemyRng, afflictions:{}, casts:0, skills:0, tempDexterity:0,
-      hand:Array(6).fill(null), dice:[], rerolls:0, block:0, weak:0, tempStrength:0,
+      hand:Array(this.handSize).fill(null), dice:[], rerolls:0, block:0, weak:0, tempStrength:0,
       strength:Number(this.has('iron')) + Number(this.has('tendon')),
       dexterity:Number(this.has('leather')) + Number(this.has('footing')),
       thorns:3 * Number(this.has('thorns')) + 2 * Number(this.has('bramble')),
@@ -342,7 +347,7 @@ export class Game {
         if (enemy.key === 'iron-cocoon' && enemy.parent !== undefined) enemy.powers.minion = 1;
       }
     }
-    for (let i = 0; i < 6; i++) this.fill(i);
+    for (const index of this.battle.hand.keys()) this.fill(index);
     if (this.has('polish')) for (const hand of this.battle.hand) if (hand) this.temper(hand);
     if (this.has('balm')) this.heal(2);
     for (const enemy of enemies) {
@@ -1666,7 +1671,6 @@ export class Game {
         return true;
       }
       this.heal(this.maxHp);
-      this.rewardRelic = BOSS_RELICS[actAt(this.map.turn)-1];
       this.rewardCards = this.reward('normal','rare');
     } else {
       const [min,max] = GOLD[kind];

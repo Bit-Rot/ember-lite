@@ -17,7 +17,7 @@ The game opens on the **Main Menu**. Select **New Game** to choose a character o
 - Strike deals damage and Defend grants Block equal to the die spent. Each upgrade adds 2 to that effect.
 - Both characters have 48 base HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 64 normal fights, 28 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
-- Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully, offer a rare card from three choices, and offer a relic that permanently adds one die to every turn’s opening roll. The final boss ends the campaign.
+- Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully and offer a rare card from three choices. The final boss ends the campaign.
 - The first four normal fights per act use the easy bag. Subsequent normal fights use the hard bag. Elites and event fights leave that count alone. See the [encounter coverage record](docs/encounter-coverage.md).
 - Enemy moves and powers vary by foe. The [enemy mechanics audit](docs/enemy-mechanics-audit.md) records the source comparisons, dice and card substitutions, and exceptions.
 - Enemy HP is 30% above profile values. Base attack damage gets the original 12% increase and a further 25% boost, with whole-number rounding after each increase.
@@ -39,11 +39,11 @@ The game opens on the **Main Menu**. Select **New Game** to choose a character o
 
 Level 20 requires 2,079 cumulative XP. Visiting roughly eight normal fights and 1.5 elites per act gives about 2,105 XP by the final boss, including the first two boss victories. Actual routes vary with the map and the rooms explored.
 
-The main menu's **Progression** screen lets you freely set starting Growth, Skip, Reroll, and Banish charges, extra max HP, healing after victories, and combat gold gain. These settings are stored in the browser and default to zero. Progression is locked while a run is active.
+The main menu's **Progression** screen lets you freely set starting Growth, Skip, Reroll, and Banish charges, extra max HP, extra hand slots, healing after victories, and combat gold gain. These settings are stored in the browser and default to zero. Progression is locked while a run is active.
 
 Growth increases combat XP. Skip spends one charge for 20% of the current bar's full XP cost, Banish spends one charge to end the offer and exclude a selected card from future level-ups, and card Reroll spends one charge for a new offer. Luck improves uncommon and rare odds on level-up offers.
 
-Additional Max HP raises both starting and maximum HP. Victory healing caps at max HP. Gold Gain scales combat spoils, including Tally Bead, and leaves the starting 99 gold unchanged.
+Additional Max HP raises both starting and maximum HP. Combat starts with four hand slots. Each Additional Hand Slots rank adds one, up to six total. Victory healing caps at max HP. Gold Gain scales combat spoils, including Tally Bead, and leaves the starting 99 gold unchanged.
 
 ## Card Gallery
 

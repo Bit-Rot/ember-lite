@@ -71,6 +71,7 @@ test('profile settings default to zero, step through every rank, and survive rel
     rerolls:[0,2,4,6,8,10],
     bans:[0,2,4,6,8,10],
     maxHpBonus:[0,5,10,15,20,25],
+    handSizeBonus:[0,1,2],
     victoryHeal:[0,2,4,6],
     goldGain:[0,20,40,60,80,100],
   };
@@ -93,6 +94,40 @@ test('profile settings default to zero, step through every rank, and survive rel
   assert.deepEqual(decodeProfile('invalid'),normalizeProgression());
   assert.equal(normalizeProgression({growth:23,skips:8}).growth,0);
   assert.equal(normalizeProgression({growth:23,skips:8}).skips,8);
+});
+
+test('extra hand slots persist and pre-upgrade combats keep their in-progress hand', () => {
+  for (const bonus of [0,1,2]) {
+    const game = run({handSizeBonus:bonus});
+    game.startBattle('sludge');
+    assert.equal(restored(game).battle.hand.filter(Boolean).length,4 + bonus);
+  }
+
+  const game = run({handSizeBonus:2});
+  game.startBattle('sludge');
+  const saved = parsedRun(game);
+  delete saved.state.stats.handSizeBonus;
+  const legacy = decodeRun(JSON.stringify(saved));
+  assert.equal(legacy.battle.hand.length,6);
+  legacy.startBattle('sludge');
+  assert.equal(legacy.battle.hand.length,4);
+});
+
+test('a saved boss reward preserves a claimed Core and removes an unclaimed Core offer', () => {
+  const game = run();
+  game.map.turn = 15;
+  assert.ok(game.startBoss());
+  win(game);
+  game.rewardRelic = 'emberCore';
+  const unclaimed = decodeRun(encodeRun(game));
+  assert.equal(unclaimed.takeRewardRelic(),false);
+  assert.equal(unclaimed.openingDice,3);
+  assert.deepEqual(unclaimed.rewardCards,game.rewardCards);
+
+  assert.ok(game.addRelic('emberCore'));
+  const claimed = decodeRun(encodeRun(game));
+  assert.equal(claimed.rewardRelic,undefined);
+  assert.equal(claimed.openingDice,4);
 });
 
 test('permanent HP and charges start fresh, victory healing caps, and Gold Gain scales spoils only', () => {

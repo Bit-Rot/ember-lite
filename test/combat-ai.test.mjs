@@ -127,7 +127,7 @@ test('Win fight applies normal, elite, and event rewards exactly once', () => {
 });
 
 test('Win fight clears boss phases and routes through the usual act rewards or campaign victory', () => {
-  for (const [turn,xp,relic] of [[16,105,'emberCore'],[32,155,'forgeCore'],[48,0,undefined]]) {
+  for (const [turn,xp] of [[16,105],[32,155],[48,0]]) {
     const game = new Game(seededRandom('boss-controls'));
     game.map.turn = turn - 1;
     assert.ok(game.startBoss());
@@ -135,7 +135,8 @@ test('Win fight clears boss phases and routes through the usual act rewards or c
     Object.assign(game.battle.enemies[0],{hp:0,form:'ignored',fuse:1});
     assert.ok(game.winFight());
     assert.equal(game.rewardXp,xp);
-    assert.equal(game.rewardRelic,relic);
+    assert.equal(game.rewardRelic,undefined);
+    assert.equal(game.takeRewardRelic(),false);
     if (turn < 48) {
       assert.equal(game.phase,'reward');
       assert.equal(game.hp,game.maxHp);

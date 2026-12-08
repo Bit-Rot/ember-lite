@@ -421,7 +421,7 @@ function combatView(animate) {
       (workbench ? ' ' + button('Skip','skip-discard') : '') + '</div>' : '') +
     (game.phase === 'battle' ? '<div class="battle-assist" role="group" aria-label="Battle assistance">' +
       button('Auto turn','auto-turn') + button('Auto battle','auto-battle') + button('Win fight','win-fight') + '</div>' : '') +
-    '<div class="hand" aria-label="Hand">' + battle.hand.map(combatCard).join('') + '</div></div>' +
+    '<div class="hand hand-' + battle.hand.length + '" aria-label="Hand">' + battle.hand.map(combatCard).join('') + '</div></div>' +
     parked.map(die => dieFace(die)).join('') + '</section>';
 }
 

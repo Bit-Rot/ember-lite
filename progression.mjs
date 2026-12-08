@@ -13,6 +13,7 @@ export const progressionOptions = {
   rerolls:{label:'Rerolls', steps:CHARGE_STEPS},
   bans:{label:'Bans', steps:CHARGE_STEPS},
   maxHpBonus:{label:'Additional Max HP', steps:[0,5,10,15,20,25]},
+  handSizeBonus:{label:'Additional Hand Slots', steps:[0,1,2]},
   victoryHeal:{label:'HP gained after combat', steps:[0,2,4,6]},
   goldGain:{label:'Gold Gain', steps:PERCENT_STEPS, unit:'%'},
 };

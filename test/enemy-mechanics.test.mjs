@@ -109,7 +109,7 @@ test('Artifact spends a charge per blocked debuff and Frail reduces only card Bl
 test('Dampen changes the card actually used in combat and restores it after the Marshal dies', () => {
   const game = new Game(seededRandom('dampen'));
   game.deck = [game.makeCard('splitter',true),...game.deck];
-  game.deck = game.deck.slice(0,6);
+  game.deck = game.deck.slice(0,4);
   game.startBattle('three-marshals');
   const {battle} = game;
   const mage = battle.enemies.find(enemy => enemy.key === 'violet-marshal');

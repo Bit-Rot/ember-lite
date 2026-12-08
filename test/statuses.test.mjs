@@ -29,7 +29,7 @@ test('status intents resolve after refill, freeze the highest ties in roll order
   game.rng = () => faces.shift() ?? 0;
   next.statusQueue.push({id:'blind',count:5},{id:'frozen',count:2},{id:'cursed',count:6});
   game.endTurn();
-  assert.equal(next.hand.filter(Boolean).length,6);
+  assert.equal(next.hand.filter(Boolean).length,4);
   assert.ok(next.hand[0].statuses.includes('cursed'));
   assert.equal(next.hand.filter(card => card.statuses.includes('stunned')).length,3);
   assert.deepEqual(next.dice.map(die => die.value),[1,1,5,1,3]);

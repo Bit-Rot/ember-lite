@@ -100,7 +100,7 @@ const warriorAnvilFight = () => warriorShopFight('anvil-drop',(game,index) => {
   game.endTurn();
   return game.phase === 'battle' && game.battle.hand[index]?.sockets[0].some(item => item.id === die.id) &&
     game.battle.dice.some(item => item.value === 6);
-},'browser-warrior-shop-7206');
+},'browser-warrior-shop-8657');
 
 function fightFixture(label, matches) {
   for (let i = 0; i < 200; i++) {
@@ -391,7 +391,7 @@ try {
     await go('main-menu','back');
     await go('progression');
     for (const [key,value] of Object.entries({
-      growth:'20%', skips:'2', rerolls:'2', bans:'2', maxHpBonus:'5', victoryHeal:'2', goldGain:'20%',
+      growth:'20%', skips:'2', rerolls:'2', bans:'2', maxHpBonus:'5', handSizeBonus:'1', victoryHeal:'2', goldGain:'20%',
     })) {
       const decrement = action(page,'decrease-stat',key);
       assert.ok(await decrement.isDisabled());
@@ -404,6 +404,10 @@ try {
     await page.reload();
     await go('progression');
     assert.equal(await page.locator('#growth-label + div output').innerText(),'20%');
+    assert.equal(await page.locator('#handSizeBonus-label + div output').innerText(),'1');
+    await go('increase-stat','handSizeBonus');
+    assert.equal(await page.locator('#handSizeBonus-label + div output').innerText(),'2');
+    assert.ok(await action(page,'increase-stat','handSizeBonus').isDisabled());
     assert.equal(await page.locator('#maxHpBonus-label + div output').innerText(),'5');
     await go('main-menu','back');
     await go('new-game');
@@ -425,6 +429,13 @@ try {
     assert.ok(await action(page,'progression').isDisabled());
     await go('continue-run');
     assert.equal(await phase(page),'map');
+    const model = new Game(seededRandom('permanent-stats'),'warrior');
+    const reachable = frontier(model.map);
+    const tile = model.map.tiles.find(tile => reachable.has(tile.id) && tile.kind === 'normal');
+    await go('explore',tile.id);
+    assert.equal(await phase(page),'battle');
+    assert.equal(await page.locator('.hand > *').count(),6);
+    await noHorizontalOverflow(page);
     await activate(page,page.locator('#run-menu summary'));
     await go('main-menu','run');
     await go('abandon-run');
@@ -665,7 +676,7 @@ try {
 
   // Reach an early camp, then play both starter cards in the next battle.
   for (const [up,width,height] of [[false,1280,720],[true,390,844]]) {
-    const page = await open('starter-check-159',width,height,'warrior');
+    const page = await open('starter-check-4865',width,height,'warrior');
     const click = (key,value) => activate(page,action(page,key,value));
     const card = name => page.locator('[data-hand]').filter({has:page.locator('.card-name').getByText(name,{exact:false})});
     const loose = value => page.locator('.dice-tray').getByRole('button',{name:'Die ' + value,exact:true}).first();
@@ -694,6 +705,7 @@ try {
     }
     await click('explore','1,0');
 
+    assert.equal(await page.locator('.hand > *').count(),4);
     const bump = card('Bump');
     const bumpIndex = await bump.getAttribute('data-hand');
     assert.equal(await bump.locator('.card-name sup').count(),Number(up));
@@ -702,10 +714,10 @@ try {
     await click('slot',bumpIndex + ',0');
     await click('play',bumpIndex);
     const faces = await page.locator('.dice-tray .die').evaluateAll(dice => dice.map(die => die.querySelectorAll('i').length));
-    assert.deepEqual(faces,up ? [6,3,6] : [6,3,5]);
+    assert.deepEqual(faces,up ? [6,5,6] : [6,5,5]);
     if (up) {
       assert.equal(await bump.getByText('Reusable 1',{exact:true}).count(),1);
-      await activate(page,loose(3));
+      await activate(page,loose(5));
       await click('slot',bumpIndex + ',0');
       await click('play',bumpIndex);
       assert.equal(await bump.count(),0);

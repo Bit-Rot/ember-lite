@@ -118,6 +118,7 @@ export function decodeRun(json) {
         Object.entries(tiers).map(([tier,items]) => [tier,decodeStream(saved.encounters[act][tier],items)]),
       )),
     });
+    if (game.phase === 'reward' && battle.kind === 'boss') game.rewardRelic = undefined;
     restoreCardReferences(game);
     return game;
   } catch {
