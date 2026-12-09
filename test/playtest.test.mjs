@@ -61,7 +61,9 @@ test('manual fixtures start at the specified health with zero permanent progress
   assert.equal(state.phase, 'battle');
   assert.equal(state.hp, 32);
   assert.equal(state.maxHp, 48);
-  assert.ok(Object.values(session.trace.spec.stats).every(value => value === 0));
+  const {infiniteSkips,...stats} = session.trace.spec.stats;
+  assert.equal(infiniteSkips,false);
+  assert.ok(Object.values(stats).every(value => value === 0));
   const record = session.metricsRecord(session.result());
   assert.equal(record.driver, metricsDriver);
   assert.equal(record.fights[0].encounter, 'gremlin');
@@ -132,6 +134,20 @@ test('the variant exposes its combat rewards and starting settings', () => {
   assert.equal(offers.length, 4);
   assert.deepEqual(offers.map(offer => offer.choices[0].action), ['reroll', 'skip', 'ban', 'take']);
   assert.ok(offers.every(offer => offer.source === 'draft' && offer.deck.length === 10));
+});
+
+test('the direct CLI exposes repeated infinite skips with zero finite charges', () => {
+  assert.throws(() => gameSpec('ember-18',{infiniteSkips:1}), /Invalid starting stat/);
+  const session = new PlaySession(gameSpec('ember-18',{infiniteSkips:true}), null, true);
+  enterFight(session);
+  assert.equal(finishRewardFixture(session).state.phase,'reward');
+  act(session,'open-level-up-cards');
+  for (let draft = 0; draft < 2; draft++) {
+    const result = act(session,'skip-level-up');
+    assert.equal(result.state.reward.charges.infiniteSkips,true);
+    assert.equal(result.state.reward.charges.skips,0);
+    assert.equal(result.state.deck.length,10);
+  }
 });
 
 test('reopening a cached event offer preserves its identity and prior deck', () => {

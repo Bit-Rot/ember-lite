@@ -398,6 +398,10 @@ try {
     assert.deepEqual(await page.locator('#room button').allTextContents(),['Back']);
     await go('main-menu','back');
     await go('progression');
+    const infiniteSkips = page.getByRole('checkbox',{name:'Infinite Skips',exact:true});
+    assert.equal(await infiniteSkips.isChecked(),false);
+    await activate(page,infiniteSkips);
+    assert.equal(await infiniteSkips.isChecked(),true);
     for (const [key,value] of Object.entries({
       growth:'20%', skips:'2', rerolls:'2', bans:'2', maxHpBonus:'5', handSizeBonus:'1', victoryHeal:'2', goldGain:'20%',
     })) {
@@ -411,6 +415,7 @@ try {
     await capture(page,'progression-' + width);
     await page.reload();
     await go('progression');
+    assert.equal(await infiniteSkips.isChecked(),true);
     assert.equal(await page.locator('#growth-label + div output').innerText(),'20%');
     assert.equal(await page.locator('#handSizeBonus-label + div output').innerText(),'1');
     await go('increase-stat','handSizeBonus');
@@ -423,6 +428,8 @@ try {
     assert.ok(await action(page,'new-game').isVisible());
     await go('new-game');
     await go('character','warrior');
+    const stats = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.stats,RUN_KEY);
+    assert.equal(stats.infiniteSkips,true);
     assert.match(await page.locator('.health').innerText(),/53\s*\/\s*53/);
     assert.equal(await page.locator('.gold').innerText(),'99');
     await activate(page,page.locator('#run-menu summary'));
@@ -453,6 +460,28 @@ try {
     assert.ok(await action(page,'new-game').isVisible());
     await go('progression');
     assert.equal(await page.locator('#maxHpBonus-label + div output').innerText(),'5');
+    await activate(page,infiniteSkips);
+    await page.reload();
+    await go('progression');
+    assert.equal(await infiniteSkips.isChecked(),false);
+    await page.close();
+  }
+
+  {
+    const page = await openMenu('infinite-skip-reward',390,844);
+    const game = new Game(seededRandom('infinite-skip-reward'),'warrior',{infiniteSkips:true});
+    game.startBattle('parish-candlewater');
+    game.battle.enemies[0].hp = 0;
+    assert.ok(game.clearBattleIfDone());
+    await page.evaluate(({key,value}) => localStorage.setItem(key,value),{key:RUN_KEY,value:encodeRun(game)});
+    await page.reload();
+    await activate(page,action(page,'continue-run'));
+    await activate(page,action(page,'open-level-up-cards'));
+    const skip = page.getByRole('button',{name:/Skip \+\d+ XP \(Unlimited\)/});
+    await activate(page,skip);
+    assert.ok(await skip.isVisible());
+    await activate(page,skip);
+    assert.equal(await page.locator('#hud-stats [data-value="deck"] b').innerText(),'10');
     await page.close();
   }
 

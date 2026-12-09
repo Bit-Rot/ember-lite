@@ -55,6 +55,14 @@ function showStorageMessage(message) {
   if (message) say(message);
 }
 
+function saveProgression() {
+  try {
+    localStorage.setItem(PROFILE_KEY,encodeProfile(progression));
+  } catch {
+    showStorageMessage('Progression could not be saved to this browser.');
+  }
+}
+
 function loadRun(json) {
   observedRun = json;
   activeRun = decodeRun(json);
@@ -509,8 +517,11 @@ function renderRewardCards() {
   if (banishing) {
     controls.push(button('Cancel banish','toggle-banish'));
   } else if (reward) {
-    const {skips, rerolls, bans} = game.stats;
-    if (skips > 0) controls.push(button('Skip +' + game.skipXp + ' XP (' + skips + ')','skip-level-up'));
+    const {skips, infiniteSkips, rerolls, bans} = game.stats;
+    if (game.canSkipLevelUp) {
+      const remaining = infiniteSkips ? 'Unlimited' : skips;
+      controls.push(button('Skip +' + game.skipXp + ' XP (' + remaining + ')','skip-level-up'));
+    }
     if (rerolls > 0) controls.push(button('Reroll (' + rerolls + ')','reroll-level-up'));
     if (game.canBanishLevelUp) controls.push(button('Banish (' + bans + ')','toggle-banish'));
   }
@@ -553,8 +564,12 @@ function shopView() {
 }
 
 function progressionView() {
-  const rows = Object.entries(progressionOptions).map(([key,{label,steps,unit = ''}]) => {
+  const rows = Object.entries(progressionOptions).map(([key,{label,steps,checkbox,unit = ''}]) => {
     const value = progression[key];
+    if (checkbox) {
+      return '<label class="progression-row">' + label + '<input type="checkbox" data-progression-toggle="' + key + '"' +
+        (value ? ' checked' : '') + '></label>';
+    }
     return '<div class="progression-row"><span id="' + key + '-label">' + label + '</span>' +
       '<div class="stat-stepper" role="group" aria-labelledby="' + key + '-label">' +
       button('−','decrease-stat',key,'button',value === steps[0],'','Decrease ' + label) +
@@ -763,11 +778,7 @@ function handleMenuAction(action, value) {
       if (choice === steps[0]) action = 'increase-stat';
       if (choice === steps.at(-1)) action = 'decrease-stat';
       say(label + ' ' + choice + unit);
-      try {
-        localStorage.setItem(PROFILE_KEY,encodeProfile(progression));
-      } catch {
-        showStorageMessage('Progression could not be saved to this browser.');
-      }
+      saveProgression();
       render({focus:'[data-action="' + action + '"][data-value="' + value + '"]'});
     }
   } else {
@@ -941,6 +952,11 @@ rewardUpgrades.addEventListener('change',renderRewardCards);
 room.addEventListener('change',event => {
   if (event.target.id === 'upgrade-previews') {
     room.querySelector('.deck-grid').innerHTML = deckChoices(game.choice.options,event.target.checked).join('');
+  }
+  const key = event.target.dataset.progressionToggle;
+  if (!game && !activeRun && menuScreen === 'progression' && progressionOptions[key]?.checkbox) {
+    progression[key] = event.target.checked;
+    saveProgression();
   }
 });
 

@@ -120,6 +120,7 @@ export function decodeRun(json) {
         !battle.enemies.every(enemy => Object.hasOwn(foes,enemy.key)) || !(battle.waiting instanceof Set))) return null;
     const game = Object.assign(Object.create(Game.prototype),state,random,{
       pool:characters[state.character].pool,
+      stats:{...state.stats, infiniteSkips:state.stats.infiniteSkips === true},
       battle,
       event,
       eventStream:decodeStream(saved.eventStream,events,index => events[index]),

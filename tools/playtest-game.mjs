@@ -65,7 +65,7 @@ export function legalMoves(game) {
       else if (!draft.options) moves.push(['open-level-up-cards']);
       else {
         moves.push(...draft.options.map(key => ['take-level-up', key]));
-        if (game.stats.skips) moves.push(['skip-level-up']);
+        if (game.canSkipLevelUp) moves.push(['skip-level-up']);
         if (game.stats.rerolls) moves.push(['reroll-level-up']);
         if (game.canBanishLevelUp) moves.push(...draft.options.map(key => ['banish-level-up', key]));
       }
@@ -204,7 +204,8 @@ export function observe(game) {
       state.reward = {gold:game.rewardGold, goldClaimed:game.rewardGoldClaimed, relic:game.rewardRelic,
         combatCards:game.rewardCards, cardClaimed:game.rewardCard, levelUps:game.levelUpRewards?.length,
         draft:game.levelUpReward && {level:game.levelUpReward.level, options:game.levelUpReward.options},
-        charges:game.stats && {skips:game.stats.skips, bans:game.stats.bans, rerolls:game.stats.rerolls},
+        charges:game.stats && {skips:game.stats.skips, bans:game.stats.bans, rerolls:game.stats.rerolls,
+          ...(game.stats.infiniteSkips ? {infiniteSkips:true} : {})},
         skipXp:game.skipXp};
       break;
     case 'event': state.event = game.event; break;

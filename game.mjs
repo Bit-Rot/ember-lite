@@ -221,10 +221,15 @@ export class Game {
     return true;
   }
 
+  get canSkipLevelUp() {
+    return this.phase === 'reward' && !!this.levelUpReward?.options &&
+      (this.stats.infiniteSkips === true || this.stats.skips > 0);
+  }
+
   skipLevelUp() {
+    if (!this.canSkipLevelUp) return false;
     const reward = this.levelUpReward;
-    if (this.phase !== 'reward' || !reward?.options || this.stats.skips <= 0) return false;
-    this.stats.skips--;
+    if (this.stats.infiniteSkips !== true) this.stats.skips--;
     this.levelUpRewards.shift();
     this.grantXp(this.skipXp,reward.source);
     return true;

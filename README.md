@@ -39,7 +39,7 @@ The game opens on the **Main Menu**. Select **New Game** to choose a character o
 
 Level 20 requires 2,079 cumulative XP. Visiting roughly eight normal fights and 1.5 elites per act gives about 2,105 XP by the final boss, including the first two boss victories. Actual routes vary with the map and the rooms explored.
 
-The main menu's **Progression** screen lets you freely set starting Growth, Skip, Reroll, and Banish charges, extra max HP, extra hand slots, healing after victories, and combat gold gain. These settings are stored in the browser and default to zero. Progression is locked while a run is active.
+The main menu's **Progression** screen lets you freely set starting Growth, Skip, Reroll, and Banish charges, extra max HP, extra hand slots, healing after victories, and combat gold gain. Turn on **Infinite Skips** to skip any number of level-up drafts without spending charges. Each skip still grants XP. The browser saves these settings for new runs. Bonuses default to zero and Infinite Skips starts off. Progression is locked while a run is active.
 
 Growth increases combat XP. Skip spends one charge for 20% of the current bar's full XP cost, Banish spends one charge to end the offer and exclude a selected card from future level-ups, and card Reroll spends one charge for a new offer. Luck improves uncommon and rare odds on level-up offers.
 

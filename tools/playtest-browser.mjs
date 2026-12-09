@@ -49,8 +49,13 @@ async function startCampaign(page, base, {seed, character, stats}) {
     if (Object.values(stats).some(Boolean)) {
       await click('progression');
       for (const [key, value] of Object.entries(stats)) {
-        const increases = statsOptions[key].steps.indexOf(value);
-        for (let index = 0; index < increases; index++) await click('increase-stat', key);
+        const {label,steps,checkbox} = statsOptions[key];
+        if (checkbox) {
+          await page.getByRole('checkbox',{name:label,exact:true}).setChecked(value);
+        } else {
+          const increases = steps.indexOf(value);
+          for (let index = 0; index < increases; index++) await click('increase-stat', key);
+        }
       }
       await click('main-menu', 'back');
     }

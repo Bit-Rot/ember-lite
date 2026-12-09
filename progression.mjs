@@ -10,6 +10,7 @@ const CHARGE_STEPS = [0,2,4,6,8,10];
 export const progressionOptions = {
   growth:{label:'Growth', steps:PERCENT_STEPS, unit:'%'},
   skips:{label:'Skips', steps:CHARGE_STEPS},
+  infiniteSkips:{label:'Infinite Skips', steps:[false,true], checkbox:true},
   rerolls:{label:'Rerolls', steps:CHARGE_STEPS},
   bans:{label:'Bans', steps:CHARGE_STEPS},
   maxHpBonus:{label:'Additional Max HP', steps:[0,5,10,15,20,25]},
@@ -20,13 +21,14 @@ export const progressionOptions = {
 
 export function normalizeProgression(settings) {
   return Object.fromEntries(Object.entries(progressionOptions).map(([key,{steps}]) => [
-    key, steps.includes(settings?.[key]) ? settings[key] : 0,
+    key, steps.includes(settings?.[key]) ? settings[key] : steps[0],
   ]));
 }
 
 export function stepProgression(settings, key, direction) {
   if (!Object.hasOwn(progressionOptions,key) || ![-1,1].includes(direction)) return false;
-  const {steps} = progressionOptions[key];
+  const {steps,checkbox} = progressionOptions[key];
+  if (checkbox) return false;
   const next = steps[steps.indexOf(settings[key]) + direction];
   if (next === undefined) return false;
   settings[key] = next;

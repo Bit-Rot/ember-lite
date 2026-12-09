@@ -37,8 +37,10 @@ test('turn bonuses survive saved combat and older saves default safely', () => {
   const legacy = parsedRun(game);
   for (const key of ['cardBlockGained','riposteTriggered','rerollsUsed','countdownsCompleted']) delete legacy.combat[key];
   delete legacy.combat.powers.riposte;
+  delete legacy.state.stats.infiniteSkips;
   const older = decodeRun(JSON.stringify(legacy));
   assert.ok(older);
+  assert.equal(older.stats.infiniteSkips,false);
   older.startTurn();
   assert.equal(older.battle.cardBlockGained,false);
   assert.equal(older.battle.riposteTriggered,false);
@@ -76,7 +78,8 @@ test('profile settings default to zero, step through every rank, and survive rel
     victoryHeal:[0,2,4,6],
     goldGain:[0,20,40,60,80,100],
   };
-  assert.deepEqual(Object.fromEntries(Object.entries(progressionOptions).map(([key,opt]) => [key,opt.steps])),expected);
+  const steppers = Object.entries(progressionOptions).filter(([,opt]) => !opt.checkbox);
+  assert.deepEqual(Object.fromEntries(steppers.map(([key,opt]) => [key,opt.steps])),expected);
   for (const [key,steps] of Object.entries(expected)) {
     assert.equal(settings[key],0);
     assert.equal(stepProgression(settings,key,-1),false);
@@ -95,6 +98,28 @@ test('profile settings default to zero, step through every rank, and survive rel
   assert.deepEqual(decodeProfile('invalid'),normalizeProgression());
   assert.equal(normalizeProgression({growth:23,skips:8}).growth,0);
   assert.equal(normalizeProgression({growth:23,skips:8}).skips,8);
+});
+
+test('infinite skips default off and persist independently in profiles and runs', () => {
+  const profile = JSON.parse(encodeProfile({skips:2,infiniteSkips:true}));
+  assert.equal(decodeProfile(JSON.stringify(profile)).infiniteSkips,true);
+  delete profile.settings.infiniteSkips;
+  assert.equal(decodeProfile(JSON.stringify(profile)).infiniteSkips,false);
+  assert.equal(normalizeProgression({infiniteSkips:1}).infiniteSkips,false);
+
+  const game = run({skips:2,infiniteSkips:true});
+  game.startBattle('parish-candlewater');
+  win(game);
+  game.xp = 0;
+  const copy = restored(game);
+  assert.equal(copy.stats.infiniteSkips,true);
+  assert.equal(copy.skipLevelUp(),false);
+  assert.ok(copy.openLevelUpReward());
+  const xp = copy.xp;
+  const bonus = copy.skipXp;
+  assert.ok(copy.skipLevelUp());
+  assert.equal(copy.stats.skips,2);
+  assert.equal(copy.xp,xp + bonus);
 });
 
 test('extra hand slots persist and pre-upgrade combats keep their in-progress hand', () => {
