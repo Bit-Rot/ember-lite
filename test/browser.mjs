@@ -342,16 +342,11 @@ async function checkGallery(width,height) {
 
 try {
   {
-    const page = await open('disabled-knight',390,844,null);
-    const knight = action(page,'character','knight');
-    assert.ok(await knight.isDisabled());
-    // Bypassing the native button guard must not start a run.
-    await knight.evaluate(button => {
-      button.disabled = false;
-      button.click();
-      button.disabled = true;
-    });
-    assert.equal(await phase(page),'character-select');
+    const page = await open('hidden-knight',390,844,null);
+    const choices = page.locator('#room [data-action="character"]');
+    assert.deepEqual(await choices.allTextContents(),['Warrior']);
+    assert.equal(await page.locator('#room img[src="./assets/knight.webp"]').count(),0);
+    await noHorizontalOverflow(page);
     await activate(page,action(page,'character','warrior'));
     assert.equal(await phase(page),'map');
     await page.close();

@@ -591,10 +591,12 @@ function roomView(phase,animate) {
         button('Achievements','achievements') + '</div>','','main-menu');
     case 'progression': return progressionView();
     case 'achievements': return screen('Achievements','',button('Back','main-menu','back'),'main-menu');
-    case 'character-select':
-      return screen('Choose a character','<div class="run-characters">' + Object.entries(characters).map(([key,character]) =>
-        button(portrait(key) + character.name,'character',key,'button character-choice',character.disabled)).join('') + '</div>',
+    case 'character-select': {
+      const choices = Object.entries(characters).filter(([,character]) => !character.disabled);
+      return screen('Choose a character','<div class="run-characters">' + choices.map(([key,character]) =>
+        button(portrait(key) + character.name,'character',key,'button character-choice')).join('') + '</div>',
       button('Back','main-menu','back'),'character-select');
+    }
     case 'battle':
     case 'reward': return combatView(animate);
     case 'event':
