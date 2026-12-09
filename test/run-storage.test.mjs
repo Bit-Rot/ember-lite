@@ -279,3 +279,22 @@ test('an old save keeps its current fight and draws a new enemy after that fight
   assert.equal(stream.last,undefined);
   assert.ok(encounterPools[0].easy.includes(copy.bagDraw(stream)));
 });
+
+test('older saves recognize reroll-reactive foes and pending Strength loss persists', () => {
+  const game = run();
+  game.startBattle('parish-plumb-line');
+  const saved = parsedRun(game);
+  delete saved.combat.enemies[0].powers.strengthOnReroll;
+  const migrated = decodeRun(JSON.stringify(saved));
+  assert.ok(migrated);
+  assert.ok(migrated.reroll(migrated.battle.dice[0].id));
+  const copy = restored(migrated);
+  const [enemy] = copy.battle.enemies;
+  assert.equal(enemy.strength,2);
+  assert.equal(enemy.powers.loseStrength,2);
+  const hp = copy.hp;
+  assert.ok(copy.endTurn());
+  assert.equal(hp - copy.hp,6);
+  assert.equal(enemy.strength,0);
+  assert.equal(enemy.powers.loseStrength,undefined);
+});

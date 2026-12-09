@@ -118,6 +118,10 @@ export function decodeRun(json) {
     const battle = combat ? {...combat, aiRng:random.enemyRng} : null;
     if (battle && (!Object.hasOwn(encounters,battle.encounter) ||
         !battle.enemies.every(enemy => Object.hasOwn(foes,enemy.key)) || !(battle.waiting instanceof Set))) return null;
+    for (const enemy of battle?.enemies ?? []) {
+      const strengthOnReroll = foes[enemy.key].powers?.strengthOnReroll;
+      if (strengthOnReroll) enemy.powers.strengthOnReroll = strengthOnReroll;
+    }
     const game = Object.assign(Object.create(Game.prototype),state,random,{
       pool:characters[state.character].pool,
       stats:{...state.stats, infiniteSkips:state.stats.infiniteSkips === true},
