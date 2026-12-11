@@ -468,14 +468,12 @@ function rewardCards(keys, action, up = false) {
 function renderRewards() {
   const {rewardGold, rewardGoldClaimed, rewardRelic, rewardCard, levelUpReward} = game;
   const offers = [];
-  if (rewardGold) {
-    offers.push(offer(rewardGold + ' gold',rewardGoldClaimed ? 'Claimed' : '',
-      'coin','reward-gold','',rewardGoldClaimed,rewardGoldClaimed));
+  if (rewardGold && !rewardGoldClaimed) {
+    offers.push(offer(rewardGold + ' gold','','coin','reward-gold',''));
   }
-  if (rewardRelic) {
+  if (rewardRelic && !game.has(rewardRelic)) {
     const relic = relics[rewardRelic];
-    const claimed = game.has(rewardRelic);
-    offers.push(offer(relic.name,claimed ? 'Claimed' : relic.text,relic.icon,'reward-relic','',claimed,claimed));
+    offers.push(offer(relic.name,relic.text,relic.icon,'reward-relic',''));
   }
   if (levelUpReward) {
     const pending = game.levelUpRewards.length;
@@ -483,9 +481,8 @@ function renderRewards() {
       pending > 1 ? pending + ' level-up rewards to resolve' : '',
       'deck','open-level-up-cards',''));
   }
-  if (game.rewardCards.length) {
-    offers.push(offer('Boss card reward',rewardCard ? cards[rewardCard].name + ' added to deck' : '',
-      'deck','open-reward-cards','',!!rewardCard,!!rewardCard));
+  if (game.rewardCards.length && !rewardCard) {
+    offers.push(offer('Boss card reward','','deck','open-reward-cards',''));
   }
   rewardOffers.innerHTML = offers.join('');
   for (const trigger of rewardOffers.querySelectorAll('[data-action^="open-"]')) {
@@ -692,13 +689,21 @@ function showStatuses(ids = Object.keys(statuses),includePowers = false) {
   inspect.showModal();
 }
 
+function deckPreviewCards(showUpgrades = false) {
+  return game.deck.map(card => {
+    const preview = showUpgrades && canUpgrade(card) ? {...card,up:true} : card;
+    return '<article class="' + cardClasses(preview) + '" data-card-key="' + preview.key + '">' +
+      cardContents(preview) + previewSlots(preview) + '</article>';
+  });
+}
+
 function inspectRun(kind) {
   if (kind === 'statuses') return showStatuses(undefined,true);
   const deck = kind === 'deck';
   inspect.innerHTML = '<div class="dialog-heading"><h2>' + (deck ? 'Deck' : 'Relics') + '</h2>' +
     button('', 'close-inspect','','icon-button',false,'close','Close') + '</div>' +
-    (deck ? cardGrid(game.deck.map(card => '<div class="' + cardClasses(card) + '">' + cardContents(card) +
-      previewSlots(card) + '</div>'),'deck-grid') : game.relics.length ?
+    (deck ? '<label class="upgrade-toggle"><input id="deck-upgrades" type="checkbox"> Show upgrades</label>' +
+      cardGrid(deckPreviewCards(),'deck-grid') : game.relics.length ?
       '<div class="treasure-list">' + game.relics.map(key => '<div class="relic-tile">' + icon(relics[key].icon) +
         '<strong>' + relics[key].name + '</strong><span>' + relics[key].text + '</span></div>').join('') + '</div>' :
       '<p class="inspect-empty">No relics yet.</p>');
@@ -964,6 +969,11 @@ room.addEventListener('change',event => {
   }
 });
 
+inspect.addEventListener('change',event => {
+  if (event.target.id === 'deck-upgrades') {
+    inspect.querySelector('.deck-grid').innerHTML = deckPreviewCards(event.target.checked).join('');
+  }
+});
 inspect.addEventListener('click',event => { if (event.target === inspect) inspect.close(); });
 
 function dropAt(x, y, id) {

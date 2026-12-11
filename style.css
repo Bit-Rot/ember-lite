@@ -609,7 +609,7 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
 .icon-button { display: grid; place-items: center; width: 35px; height: 35px; border: 1px solid #825f49; border-radius: 5px; background: #322720; }
 #combat-rewards { width: min(94vw,450px); }
 #reward-heal { margin: 0 0 12px; color: #d7c5a6; }
-#card-reward .upgrade-toggle { margin-bottom: 10px; }
+#card-reward .upgrade-toggle, #inspect .upgrade-toggle { margin-bottom: 10px; }
 .reward-footer, .level-up-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .level-up-actions:empty { display: none; }
 .level-progress { color: var(--gold); font-variant-numeric: tabular-nums; }
