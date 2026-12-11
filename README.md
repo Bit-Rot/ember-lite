@@ -19,7 +19,7 @@ The game opens on the **Main Menu**. Select **New Game** to choose a character o
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
 - Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully and offer a rare card from three choices. The final boss ends the campaign.
 - The first four normal fights per act use the easy bag. Subsequent normal fights use the hard bag. Elites and event fights leave that count alone. See the [encounter design brief](docs/eldritch-design.md).
-- The Flooded Parish, Archive of Impossible Witnesses, and Shore of the Absent Moon each have their own encounter pools. The [Eldritch catalogue](docs/eldritch-encounters.md) covers all 115 foes and 90 fights, including boss phases, support units, and optional event fights.
+- The Flooded Parish, Archive of Impossible Witnesses, and Shore of the Absent Moon each have their own encounter pools. The [Eldritch catalogue](docs/eldritch-encounters.md) describes the original roster, including boss phases, support units, and optional event fights.
 - Each new foe uses its authored HP and attack values. Its intent reflects current buffs and debuffs, including the temporary Strength some enemies gain when you reroll.
 
 ## Rewards and shops
@@ -69,6 +69,48 @@ the affected unit, card, or die.
 Enemy status intents apply on the next player turn. **Cursed** can fizzle a cast, **Card Burn** costs 2 HP on play, and **Stunned** takes a die to unlock. **Frozen** turns the highest rolled dice into visible ones. **Blind** hides pips and spends the die and card immediately when the socket rule fails. **Die Burn** costs 2 HP when committed. **Ghost** gives that card copy Exhaust for the rest of combat, including after a reshuffle. Rerolls clear Frozen and retain other die statuses.
 
 Select or drag a loose die to commit it to a socket. Committed dice stay in the card through End Turn. Only loose dice can be rerolled. Countdown progress applies immediately, and the final die can overspend. A Stackable socket accepts any number of dice of the shown face. Open **Statuses** in combat for the descriptions.
+
+## Edit enemies and encounters
+
+[content/enemies.json](content/enemies.json) is the editable source for both Ember
+games. Its `enemies` list holds combat rules, and its `encounters` list places
+enemies in formations. Each encounter specifies an `act`, a `tier`, and an
+ordered list of enemy IDs. Each act needs at least one easy, hard, elite, and boss
+encounter. Event encounters are optional. Keep an ID when renaming an enemy, an
+encounter, or a move. An enemy’s portrait lives at `assets/<enemy-id>.webp`.
+
+| Field | How it works |
+| --- | --- |
+| `hp` | Inclusive minimum and maximum HP, written as `[min, max]`. |
+| `moves` | The enemy cycles through these in order. `damage` is per hit, `times` defaults to one, and `block` is self Block. |
+| `status` | Applies a card or die status on the next player turn. For example, `{"id":"frozen","count":1}`. |
+| `effects` | Ordered effects, such as `[["allyBlock",5],["heal",3]]`. Options are `allyBlock`, `allyStrength`, `clearSoar`, `frail`, `heal`, `taint`, and `vulnerable`. Use `["taint",1,"draw"]` for Debris. |
+| `powers` | Starting powers such as `{"strengthOnReroll":2}`. Other options are `capHit`, `curl`, `imbalance`, `minion`, `plating`, `ritual`, `skittish`, `soar`, and `thorns`. |
+| `phase`, `leader`, `summon` | Reference enemy IDs for the replacement form, a minion’s leader, or the list of enemies a move can summon. |
+| `notes` | Optional text for the person editing the file. |
+
+Run the build from Ember Lite after editing. It validates IDs, rules, references,
+and portraits before writing the game module.
+
+```sh
+node tools/build-enemies.mjs
+node tools/build-enemies.mjs --check
+```
+
+To preview a specific fight, create a JSON fixture containing
+`{"encounter":"parish-plumb-line"}` and pass its path to the direct CLI.
+
+```sh
+node tools/playtest.mjs play --seed enemy-preview --fixture path/to/fixture.json
+```
+
+To build for Ember Odds, run the same compiler from Ember Lite with the path to
+the Ember Odds checkout. Copy any new portraits to that checkout’s `assets`
+folder as well. Both games serve the generated `eldritch-catalogue.mjs`.
+
+```sh
+node tools/build-enemies.mjs --output /path/to/ember-odds/eldritch-catalogue.mjs
+```
 
 ## Validate
 

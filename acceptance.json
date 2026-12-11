@@ -31,6 +31,11 @@
       "timeout_ms": 10000
     },
     {
+      "id": "enemy-catalogue",
+      "script": "test/enemy-catalogue.test.mjs",
+      "timeout_ms": 10000
+    },
+    {
       "id": "enemy-mechanics",
       "script": "test/enemy-mechanics.test.mjs",
       "timeout_ms": 10000
