@@ -104,12 +104,14 @@ To preview a specific fight, create a JSON fixture containing
 node tools/playtest.mjs play --seed enemy-preview --fixture path/to/fixture.json
 ```
 
-To build for Ember Odds, run the same compiler from Ember Lite with the path to
-the Ember Odds checkout. Copy any new portraits to that checkout’s `assets`
-folder as well. Both games serve the generated `eldritch-catalogue.mjs`.
+To build for both games, run this from Ember Lite with the path to the Ember Odds
+checkout. It builds the runtime module for both checkouts and mirrors the editable
+JSON into Ember Odds so both sites publish the same file. Copy any new portraits
+into that checkout’s `assets` folder as well. Add `--check` to verify both
+checkouts against the source.
 
 ```sh
-node tools/build-enemies.mjs --output /path/to/ember-odds/eldritch-catalogue.mjs
+node tools/build-enemies.mjs --mirror /path/to/ember-odds
 ```
 
 ## Validate
