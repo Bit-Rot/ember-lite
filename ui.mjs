@@ -1,4 +1,4 @@
-import {cards, characters, rarityPool} from './content.mjs';
+import {cards, characters} from './content.mjs';
 import {encounters, foes} from './encounters.mjs';
 import {relics} from './relics.mjs';
 import {statuses} from './statuses.mjs';
@@ -8,19 +8,12 @@ import {showCampaignMap} from './map-view.mjs';
 import {enemyIntentKinds, intentDetails,enemyPowers,obstructions,playerPowers} from './enemy-rules.mjs';
 import {autoBattle, autoTurn} from './combat-ai.mjs';
 import {progressionOptions,stepProgression} from './progression.mjs';
-import {normalizeUnlockIds, pairUnlocks, partySize, playableCharacters, playableIds, unlockCardIds} from './roster.mjs';
 import {PROFILE_KEY,RUN_KEY,decodeProfile,decodeRun,encodeProfile,encodeRun,isActiveRun} from './run-storage.mjs';
 
 const seed = new URLSearchParams(location.search).get('seed');
-const newGame = selection => {
-  const {unlockIds,...stats} = progression;
-  return new Game(seededRandom(seed ?? crypto.getRandomValues(new Uint32Array(1))[0]),selection,stats,unlockIds);
-};
+const newGame = character => new Game(seededRandom(seed ?? crypto.getRandomValues(new Uint32Array(1))[0]),character,progression);
 let game = null;
 let menuScreen = 'main-menu';
-const selectedCharacters = new Set();
-const galleryCharacters = {...playableCharacters,...characters};
-const pairName = pair => pair.ids.map(key => playableCharacters[key].name).join(' + ');
 let activeRun = null;
 let progression = decodeProfile(null);
 let observedRun = null;
@@ -394,13 +387,10 @@ const archetypePowers = {
 
 function playerUnit(animate) {
   const battle = game.battle;
-  const party = game.characterIds?.map(key => playableCharacters[key]);
-  const sprite = party ? '<span class="party-icons" role="group" aria-label="Party">' + party.map(character =>
-    '<span class="party-icon" role="img" aria-label="' + character.name + '" title="' + character.name + '">' +
-    icon(character.icon) + '</span>').join('') + '</span>' : portrait(game.character);
+  const character = characters[game.character];
   return '<div class="unit player' + (animate && battle.lost ? ' hit' : '') +
-    '"><span class="intent"></span><span class="sprite">' + sprite + '</span>' +
-    '<span class="unit-name">' + (party ? 'Party' : characters[game.character].name) + '</span>' + healthBar(game.hp,game.maxHp,'Player') +
+    '"><span class="intent"></span><span class="sprite">' + portrait(game.character) + '</span>' +
+    '<span class="unit-name">' + character.name + '</span>' + healthBar(game.hp,game.maxHp,'Player') +
     '<span class="unit-stats">' + (battle.block ? stat('Block',battle.block,'shield','ward') : '') +
     (battle.strength + battle.tempStrength ? stat('Strength',battle.strength + battle.tempStrength,'fist','buff',battle.tempStrength ? 'Strength ' + battle.strength + ' and ' + battle.tempStrength + ' this turn' : 'Strength') : '') +
     (battle.dexterity + battle.tempDexterity ? stat('Dexterity',battle.dexterity + battle.tempDexterity,'wind','buff') : '') +
@@ -572,17 +562,6 @@ function shopView() {
     button('Leave shop','leave-shop','','button primary'),'shop-scene','','coin');
 }
 
-function unlockGroup(label, keys) {
-  const previews = keys.map(key => {
-    const card = {key,up:false};
-    return '<article class="' + cardClasses(card) + '">' + cardContents(card) + previewSlots(card) +
-      '<label class="unlock-toggle"><input type="checkbox" data-unlock-id="' + key +
-      '" aria-label="Unlock ' + cards[key].name + '"' + (progression.unlockIds.includes(key) ? ' checked' : '') +
-      '> Unlock</label></article>';
-  });
-  return '<details class="unlock-group"><summary>' + label + '</summary>' + cardGrid(previews,'unlock-grid') + '</details>';
-}
-
 function progressionView() {
   const rows = Object.entries(progressionOptions).map(([key,{label,steps,checkbox,unit = ''}]) => {
     const value = progression[key];
@@ -597,23 +576,8 @@ function progressionView() {
       button('+','increase-stat',key,'button',value === steps.at(-1),'','Increase ' + label) +
       '</div></div>';
   });
-  const solo = Object.values(playableCharacters).map(character => unlockGroup(character.name,character.unlocks));
-  const pairs = pairUnlocks.map(pair => unlockGroup(pairName(pair),pair.cards));
-  return screen('Progression','<div class="progression-list">' + rows.join('') + '</div>' +
-    '<section class="unlock-section"><h2>Card unlocks</h2><h3>Characters</h3>' + solo.join('') +
-    '<h3>Pairs</h3>' + pairs.join('') + '</section>',button('Back','main-menu','back'),'progression-screen');
-}
-
-function characterSelectView() {
-  const choices = playableIds.map(key => {
-    const {name,archetype,icon:glyph,starter} = playableCharacters[key];
-    return '<label class="character-choice"><input type="checkbox" data-character-id="' + key +
-      '" aria-label="' + name + '">' + icon(glyph) + '<span><strong>' + name + '</strong>' +
-      '<small>' + archetype + ' · ' + cards[starter].name + '</small></span></label>';
-  });
-  return screen('Choose five characters','<div class="run-characters">' + choices.join('') + '</div>' +
-    '<output id="party-count" class="party-count">0 of ' + partySize + ' selected</output>',
-    button('Back','main-menu','back') + button('Start Run','start-run','','button primary',true),'character-select');
+  return screen('Progression','<div class="progression-list">' + rows.join('') + '</div>',
+    button('Back','main-menu','back'),'progression-screen');
 }
 
 function roomView(phase,animate) {
@@ -626,7 +590,12 @@ function roomView(phase,animate) {
         button('Achievements','achievements') + '</div>','','main-menu');
     case 'progression': return progressionView();
     case 'achievements': return screen('Achievements','',button('Back','main-menu','back'),'main-menu');
-    case 'character-select': return characterSelectView();
+    case 'character-select': {
+      const choices = Object.entries(characters).filter(([,character]) => !character.disabled);
+      return screen('Choose a character','<div class="run-characters">' + choices.map(([key,character]) =>
+        button(portrait(key) + character.name,'character',key,'button character-choice')).join('') + '</div>',
+      button('Back','main-menu','back'),'character-select');
+    }
     case 'battle':
     case 'reward': return combatView(animate);
     case 'event':
@@ -742,18 +711,10 @@ function inspectRun(kind) {
 }
 
 function renderGallery() {
-  const key = galleryCharacter.querySelector(':checked').value;
-  const character = galleryCharacters[key];
-  const run = game ?? activeRun;
-  const unlocks = run ? run.unlockIds ?? [] : progression.unlockIds;
+  const {starters,pool} = characters[galleryCharacter.querySelector(':checked').value];
   const seen = new Set();
-  const starters = character.starters ?? [character.starter];
-  const groups = [['Starter',starters]];
-  const pool = character.pool ?? rarityPool(character.base);
-  for (const [rarity,keys] of Object.entries(pool)) groups.push([rarity[0].toUpperCase() + rarity.slice(1),keys]);
-  if (character.unlocks) groups.push(['Solo unlocks',character.unlocks,true]);
-  for (const pair of pairUnlocks.filter(pair => pair.ids.includes(key))) groups.push([pairName(pair),pair.cards,true]);
-  galleryCards.innerHTML = groups.map(([label,keys,unlockable]) => {
+  const groups = [['Starter',starters],['Common',pool.common],['Uncommon',pool.uncommon],['Rare',pool.rare]];
+  galleryCards.innerHTML = groups.map(([label,keys]) => {
     const unique = [...new Set(keys)].filter(key => !seen.has(key));
     if (!unique.length) return '';
     unique.forEach(key => seen.add(key));
@@ -761,8 +722,7 @@ function renderGallery() {
     const previews = unique.map(key => {
       const card = {key,up:galleryUpgrades.checked && canUpgrade({key})};
       return '<article class="' + cardClasses(card) + '" data-card-key="' + key + '">' +
-        cardContents(card) + previewSlots(card) + (unlockable ?
-          '<span class="unlock-status">' + (unlocks.includes(key) ? 'Unlocked' : 'Locked') + '</span>' : '') + '</article>';
+        cardContents(card) + previewSlots(card) + '</article>';
     });
     return '<section class="gallery-group"><h3>' + label + '</h3>' + cardGrid(previews,'gallery-grid') + '</section>';
   }).join('');
@@ -770,9 +730,7 @@ function renderGallery() {
 
 function openGallery() {
   runMenu.open = false;
-  const run = game ?? activeRun;
-  const key = run?.character ?? run?.characterIds?.[0] ?? playableIds[0];
-  const option = galleryCharacter.querySelector('input[value="' + key + '"]');
+  const option = galleryCharacter.querySelector('input[value="' + (game?.character ?? 'knight') + '"]');
   option.checked = true;
   galleryUpgrades.checked = false;
   renderGallery();
@@ -806,7 +764,6 @@ function handleMenuAction(action, value) {
     game = activeRun;
     render();
   } else if (action === 'new-game' && !activeRun && !game && menuScreen === 'main-menu') {
-    selectedCharacters.clear();
     menuScreen = 'character-select';
     render();
   } else if (action === 'abandon-run' && activeRun && !game && menuScreen === 'main-menu') {
@@ -840,8 +797,8 @@ function handleMenuAction(action, value) {
 }
 
 function handleAction(action, value) {
-  if (action === 'start-run' && !game && !activeRun && menuScreen === 'character-select' && selectedCharacters.size === partySize) {
-    game = newGame([...selectedCharacters]);
+  if (action === 'character' && !game && !activeRun && menuScreen === 'character-select' && Object.hasOwn(characters,value) && !characters[value].disabled) {
+    game = newGame(value);
     return true;
   }
   if (!game) return false;
@@ -1005,24 +962,9 @@ room.addEventListener('change',event => {
   if (event.target.id === 'upgrade-previews') {
     room.querySelector('.deck-grid').innerHTML = deckChoices(game.choice.options,event.target.checked).join('');
   }
-  if (game || activeRun) return;
-  const {progressionToggle,unlockId,characterId} = event.target.dataset;
-  if (menuScreen === 'character-select' && playableIds.includes(characterId)) {
-    if (!event.target.checked) selectedCharacters.delete(characterId);
-    else if (selectedCharacters.size < partySize) selectedCharacters.add(characterId);
-    else event.target.checked = false;
-    room.querySelector('#party-count').value = selectedCharacters.size + ' of ' + partySize + ' selected';
-    room.querySelector('[data-action="start-run"]').disabled = selectedCharacters.size !== partySize;
-  }
-  if (menuScreen !== 'progression') return;
-  if (progressionOptions[progressionToggle]?.checkbox) {
-    progression[progressionToggle] = event.target.checked;
-    saveProgression();
-  }
-  if (unlockCardIds.includes(unlockId)) {
-    const chosen = progression.unlockIds.filter(key => key !== unlockId);
-    if (event.target.checked) chosen.push(unlockId);
-    progression.unlockIds = normalizeUnlockIds(chosen);
+  const key = event.target.dataset.progressionToggle;
+  if (!game && !activeRun && menuScreen === 'progression' && progressionOptions[key]?.checkbox) {
+    progression[key] = event.target.checked;
     saveProgression();
   }
 });
@@ -1129,7 +1071,7 @@ document.addEventListener('keydown', event => {
   }
 });
 
-galleryCharacter.innerHTML = Object.entries(galleryCharacters).map(([key,character]) =>
+galleryCharacter.innerHTML = Object.entries(characters).map(([key,character]) =>
   '<label><input class="sr-only" type="radio" name="gallery-character" value="' + key + '">' +
   '<span class="button">' + character.name + '</span></label>').join('');
 galleryCharacter.addEventListener('change',() => {
@@ -1157,10 +1099,7 @@ try {
   showStorageMessage('Browser storage is unavailable.');
 }
 window.addEventListener('storage',event => {
-  if (event.key === PROFILE_KEY || event.key === null) {
-    progression = decodeProfile(event.newValue);
-    if (gallery.open) renderGallery();
-  }
+  if (event.key === PROFILE_KEY || event.key === null) progression = decodeProfile(event.newValue);
   if (event.key === RUN_KEY || event.key === null) {
     const stored = localStorage.getItem(RUN_KEY);
     if (stored === observedRun) return;

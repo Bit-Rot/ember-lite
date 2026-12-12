@@ -95,7 +95,7 @@ test('profile settings default to zero, step through every rank, and survive rel
     }
   }
   assert.equal(stepProgression(settings,'luck',1),false);
-  assert.deepEqual(decodeProfile('invalid'),{...normalizeProgression(),unlockIds:[]});
+  assert.deepEqual(decodeProfile('invalid'),normalizeProgression());
   assert.equal(normalizeProgression({growth:23,skips:8}).growth,0);
   assert.equal(normalizeProgression({growth:23,skips:8}).skips,8);
 });

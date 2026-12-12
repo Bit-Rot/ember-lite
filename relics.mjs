@@ -1,6 +1,6 @@
 const relic = (name,icon,rarity,text) => ({name,icon,rarity,text});
 
-const sharedRelicSpecs = {
+export const relics = {
   chemical: relic('Chemical X','flame','rare','Dice in countdown slots count for 2 more.'),
   iron: relic('Forge Seal','fist','common','Start combat with 1 Strength.'),
   leather: relic('Cinder Wrap','wind','common','Start combat with 1 Dexterity.'),
@@ -30,12 +30,8 @@ const sharedRelicSpecs = {
   windfall: relic('Bailiff’s Purse','relic','rare','Gain 150 gold on pickup.'),
   bounty: relic('Tally Bead','relic','common','Gain 5 extra gold on normal and elite wins.'),
   bedroll: relic('Wool Roll','flame','common','Heal 5 extra HP when resting at a campfire.'),
-};
-
-export const relics = {
-  ...sharedRelicSpecs,
   emberCore: relic('Ember Core','die','boss','Roll 1 extra die in every opening roll.'),
   forgeCore: relic('Forge Core','die','boss','Roll 1 extra die in every opening roll.'),
 };
 
-export const ordinaryRelics = Object.keys(sharedRelicSpecs);
+export const ordinaryRelics = Object.keys(relics).filter(key => relics[key].rarity !== 'boss');

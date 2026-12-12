@@ -196,7 +196,7 @@ const warriorCards = {
   'toxic-ooze': warriorCard('Toxic Ooze', 'common', attack, [any], 'Deal damage equal to the die’s value. On a 6, apply 2 Poison.', 'sap', {upgrade:'Deal damage equal to the die’s value. On a 6, apply 3 Poison.'}),
 };
 
-const knightCards = {
+export const cards = {
   strike: card('Strike', 'basic', attack, [any], 'Deal damage equal to the die’s value.', 'Deal damage equal to the die’s value plus 2.', 'blade'),
   defend: card('Defend', 'basic', skill, [any], 'Gain Block equal to the die’s value.', 'Gain Block equal to the die’s value plus 2.', 'shield'),
   bash: card('Bash', 'basic', attack, ['4+'], 'Deal 6 damage. Apply 2 Vulnerable.', 'Deal 8 damage. Apply 3 Vulnerable.', 'hammer'),
@@ -219,29 +219,10 @@ const knightCards = {
   shields: {...card('Shields Up','rare',skill,[even,even],'For the rest of combat, Block carries over between turns. Exhaust.','For the rest of combat, Block carries over between turns. Exhaust.','shield',[even]),oncePerBattle:true},
   impervious: card('Impervious', 'rare', skill, ['6'], 'Gain 30 Block. Exhaust.', 'Gain 40 Block. Exhaust.', 'shield'),
   calculus: card('Calculus', 'rare', power, ['(6)'], 'Gain 1 Strength this turn whenever you reroll.', 'Gain 2 Strength this turn whenever you reroll.', 'die'),
+  ...warriorCards,
 };
 
-const partyCards = {
-  'square-up': warriorCard('Square Up','basic',skill,[any],'Gain 3 Block, plus 2 if you already have Block.','shield', {
-    upgrade:'Gain 5 Block, plus 2 if you already have Block.',
-  }),
-  'wind-up': warriorCard('Wind Up','basic',attack,['(4)'],'Deal 4 damage. Advance your closest other unfinished Countdown by 1.','split', {
-    upgrade:'Deal 4 damage. Advance your closest other unfinished Countdown by 2.',
-  }),
-  'warm-up': warriorCard('Warm Up','basic',attack,['3-'],'Deal 2 damage. Gain 1 Strength this turn.','fist', {
-    upgrade:'Deal 4 damage. Gain 1 Strength this turn.',
-  }),
-  'do-over': warriorCard('Do Over','basic',skill,['3-'],'Return the die. Gain 1 reroll.','reroll', {
-    upgradedSlots:['4-'],exert:true,
-  }),
-  flex: warriorCard('Flex','uncommon',skill,['5-'],'If you already have temporary Strength, gain 1 Strength for the rest of combat. Then gain 2 Strength this turn.','fist', {
-    upgrade:'If you already have temporary Strength, gain 1 Strength for the rest of combat. Then gain 3 Strength this turn.',
-  }),
-};
-
-export const cards = {...knightCards,...warriorCards,...partyCards};
-
-export function rarityPool(keys) {
+function rarityPool(keys) {
   return Object.fromEntries(['common', 'uncommon', 'rare'].map(rarity => [
     rarity, keys.filter(key => cards[key].rarity === rarity),
   ]));
@@ -254,11 +235,11 @@ const retiredWarriorOffers = new Set([
   'sine-wave','singularity','snake-eye-charm','thick-skin','toxic-ooze',
 ]);
 
-export const pool = rarityPool(Object.keys(knightCards));
+export const pool = rarityPool(Object.keys(cards).filter(key => !Object.hasOwn(warriorCards,key)));
 
 export const characters = {
   knight: {
-    name:'Ember Knight', icon:'flame',
+    name:'Ember Knight', icon:'flame', disabled:true,
     starters:['strike','strike','strike','strike','defend','defend','defend','defend','bash'],
     pool,
   },

@@ -1,9 +1,8 @@
-import {cards, events} from './content.mjs';
+import {cards, characters, events} from './content.mjs';
 import {actAt, BOSS_TURNS, bossDue, createCampaign, frontier, nextBoss, revealTreasureWave} from './campaign-map.mjs';
 import {encounterPools, encounters, enemyHealth, foes} from './encounters.mjs';
 import {eldritchFoes} from './eldritch-catalogue.mjs';
-import {relics} from './relics.mjs';
-import {buildRunContent, playableIds} from './roster.mjs';
+import {ordinaryRelics, relics} from './relics.mjs';
 import {statuses} from './statuses.mjs';
 import {advanceMove, initializeMove, playerPowers} from './enemy-rules.mjs';
 import {cardRarityWeights, combatGold, fightXp, normalizeProgression, progressionOptions, xpToNextLevel} from './progression.mjs';
@@ -124,10 +123,8 @@ export function canUpgrade(card) {
 }
 
 export class Game {
-  constructor(rng = Math.random, selection = playableIds, startingStats = {}, unlocks = []) {
-    const {starters, ...content} = buildRunContent(selection,unlocks);
-    Object.assign(this,content);
-    if (typeof selection === 'string') this.character = selection;
+  constructor(rng = Math.random, character = 'knight', startingStats = {}) {
+    const {starters, pool} = characters[character];
     this.rng = rng;
     const seed = Math.floor(rng() * 4294967296);
     this.enemyRng = seededRandom(seed + ':enemy-moves');
@@ -142,6 +139,8 @@ export class Game {
     this.normalFights = [0,0,0];
     this.gold = 99;
     this.paidRemovals = 0;
+    this.character = character;
+    this.pool = pool;
     this.id = 0;
     this.stats = {...normalizeProgression(), luck:0, ...startingStats};
     this.maxHp = 48 + this.stats.maxHpBonus;
@@ -604,10 +603,10 @@ export class Game {
     }
   }
 
-  closestCountdown(excludedCardId) {
+  closestCountdown() {
     let closest;
     for (const card of this.battle.hand) {
-      if (!card || card.obstruction || card.id === excludedCardId) continue;
+      if (!card || card.obstruction) continue;
       for (const [socket, rule] of slotRules(card).entries()) {
         if (!countdownCost(rule)) continue;
         const remaining = this.remaining(card,socket);
@@ -619,8 +618,8 @@ export class Game {
     return closest;
   }
 
-  advanceClosestCountdown(amount, excludedCardId) {
-    const project = this.closestCountdown(excludedCardId);
+  advanceClosestCountdown(amount) {
+    const project = this.closestCountdown();
     if (project) this.advanceCountdown(project.card,project.socket,amount);
   }
 
@@ -1050,14 +1049,6 @@ export class Game {
     switch (hand.key) {
       case 'strike': this.hit(value + 2 * up); break;
       case 'defend': this.block(value + 2 * up); break;
-      case 'square-up': this.block(3 + 2 * up + 2 * Number(battle.block > 0)); break;
-      case 'wind-up': this.hit(4); this.advanceClosestCountdown(1 + up,hand.id); break;
-      case 'warm-up': this.hit(2 + 2 * up); battle.tempStrength++; break;
-      case 'do-over': this.returnInput(input,repeated); battle.rerolls++; break;
-      case 'flex':
-        if (battle.tempStrength > 0) battle.strength++;
-        battle.tempStrength += 2 + up;
-        break;
       case 'bash': this.hit(6 + 2 * up); if (target) this.debuffEnemy(target,'vulnerable',2 + up); break;
       case 'splitter':
         this.addDie(Math.floor(value / 2));
@@ -1750,7 +1741,7 @@ export class Game {
     const threshold = {'event-uncommon':6, 'event-double':3, 'event-relic':5}[action];
     if (threshold && this.hp <= threshold) return false;
     if (action === 'event-upgrade' || action === 'event-double') return this.deck.some(canUpgrade);
-    if (action === 'event-relic') return this.relicPool.some(key => !this.has(key));
+    if (action === 'event-relic') return ordinaryRelics.some(key => !this.has(key));
     if (action === 'event-remove') return this.deck.length > 6;
     return true;
   }
@@ -1782,7 +1773,7 @@ export class Game {
       options = cache?.get(cacheKey);
       if (!options) {
         options = mode === 'new' ? this.reward(origin, rarity) :
-          this.sample(this.relicPool.filter(key => !this.has(key)),3);
+          this.sample(ordinaryRelics.filter(key => !this.has(key)),3);
         cache?.set(cacheKey, options);
       }
     } else options = this.deck.filter(card => mode !== 'upgrade' || canUpgrade(card));
@@ -1832,7 +1823,7 @@ export class Game {
   }
 
   dropRelic(source,wave = 0,excluded = []) {
-    const keys = this.relicPool.filter(key => !this.has(key) && !excluded.includes(key));
+    const keys = ordinaryRelics.filter(key => !this.has(key) && !excluded.includes(key));
     if (!keys.length) return undefined;
     const roll = (source === 'shop' ? this.shopRng() : this.lootRng()) * 100;
     const [common,uncommon] = source === 'treasure' ? [[80,70,60][wave],100] : RELIC_ODDS[source];

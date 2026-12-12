@@ -3,13 +3,10 @@ import {actAt} from './campaign-map.mjs';
 import {encounterPools, encounters, foes, legacyEncounterPools} from './encounters.mjs';
 import {Game, randomFromState} from './game.mjs';
 import {normalizeProgression} from './progression.mjs';
-import {buildRunContent, normalizeUnlockIds} from './roster.mjs';
 
 export const RUN_KEY = 'ember-lite.run';
 export const PROFILE_KEY = 'ember-lite.progression';
-const PROFILE_VERSION = 1;
-const LEGACY_RUN_VERSION = 1;
-const PARTY_RUN_VERSION = 2;
+const VERSION = 1;
 const ACTIVE_PHASES = ['map','battle','reward','event','shop','choice','treasure','camp'];
 const RNG_KEYS = ['rng','enemyRng','shopRng','lootRng','draftRng'];
 
@@ -17,20 +14,16 @@ export function isActiveRun(game) {
   return ACTIVE_PHASES.includes(game?.phase);
 }
 
-function profileSettings(settings) {
-  return {...normalizeProgression(settings), unlockIds:normalizeUnlockIds(settings?.unlockIds)};
-}
-
 export function encodeProfile(settings) {
-  return JSON.stringify({version:PROFILE_VERSION, settings:profileSettings(settings)});
+  return JSON.stringify({version:VERSION, settings:normalizeProgression(settings)});
 }
 
 export function decodeProfile(json) {
   try {
     const saved = JSON.parse(json);
-    return profileSettings(saved?.version === PROFILE_VERSION ? saved.settings : null);
+    return normalizeProgression(saved?.version === VERSION ? saved.settings : null);
   } catch {
-    return profileSettings();
+    return normalizeProgression();
   }
 }
 
@@ -73,7 +66,7 @@ function decodeEncounterStream(saved, items, legacyItems) {
 const eventIndex = event => event === undefined ? undefined : events.indexOf(event);
 
 export function encodeRun(game) {
-  const {pool, relicPool, battle, encounterStreams, eventStream, event, ...state} = game;
+  const {pool, battle, encounterStreams, eventStream, event, ...state} = game;
   const rngs = Object.fromEntries(RNG_KEYS.map(key => {
     const random = state[key];
     delete state[key];
@@ -85,8 +78,7 @@ export function encodeRun(game) {
   const combat = battle ? {...battle} : null;
   if (combat) delete combat.aiRng;
   return JSON.stringify({
-    version:game.characterIds ? PARTY_RUN_VERSION : LEGACY_RUN_VERSION,
-    state, rngs, encounters:savedEncounters, combat,
+    version:VERSION, state, rngs, encounters:savedEncounters, combat,
     event: eventIndex(event), eventStream:encodeStream(eventStream,eventIndex),
   },encodeCollections);
 }
@@ -109,12 +101,9 @@ function restoreCardReferences(game) {
 export function decodeRun(json) {
   try {
     const saved = JSON.parse(json,decodeCollections);
-    if (!saved || ![LEGACY_RUN_VERSION,PARTY_RUN_VERSION].includes(saved.version)) return null;
+    if (!saved || saved.version !== VERSION) return null;
     const {state, rngs, combat} = saved;
-    const party = saved.version === PARTY_RUN_VERSION;
-    if (!isActiveRun(state) ||
-        (party ? !Array.isArray(state.characterIds) || !Array.isArray(state.unlockIds) :
-          !Object.hasOwn(characters,state.character)) ||
+    if (!isActiveRun(state) || !Object.hasOwn(characters,state.character) ||
         !Array.isArray(state.deck) || !state.deck.every(card => Object.hasOwn(cards,card.key)) ||
         !Array.isArray(state.map?.tiles) || !(state.bannedCards instanceof Set) ||
         !Array.isArray(state.levelUpRewards) || !state.stats ||
@@ -133,8 +122,8 @@ export function decodeRun(json) {
       const strengthOnReroll = foes[enemy.key].powers?.strengthOnReroll;
       if (strengthOnReroll) enemy.powers.strengthOnReroll = strengthOnReroll;
     }
-    const {starters, ...content} = buildRunContent(party ? state.characterIds : state.character,state.unlockIds);
-    const game = Object.assign(Object.create(Game.prototype),state,random,content,{
+    const game = Object.assign(Object.create(Game.prototype),state,random,{
+      pool:characters[state.character].pool,
       stats:{...state.stats, infiniteSkips:state.stats.infiniteSkips === true},
       battle,
       event,

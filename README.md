@@ -8,14 +8,14 @@ Serve this directory with any static HTTP server. For example, use
 `python -m http.server 8080` and open `http://localhost:8080`. Add
 `?seed=ember` to the URL for a repeatable run.
 
-The game opens on the **Main Menu**. Select **New Game** to choose your five characters or **Continue** to resume the active run. Saves are stored in this browser and survive reloading. Return to the main menu from the in-run menu or combat rewards. **Abandon Run** clears the active run after confirmation. **Achievements** is currently empty.
+The game opens on the **Main Menu**. Select **New Game** to choose a character or **Continue** to resume the active run. Saves are stored in this browser and survive reloading. Return to the main menu from the in-run menu or combat rewards. **Abandon Run** clears the active run after confirmation. **Achievements** is currently empty.
 
 ## Campaign
 
-- Choose Brock (Block), Candice (Countdown), Max (Strength), Felix (Sixes), and Riley (Rerolls) to start. They share one deck, health bar, and set of dice. The opening deck has three Strikes, three Defends, and one starter from each character.
-- Rewards and shops use the party's combined card pool. The original Warrior and Ember Knight saves still resume with their own decks and offer pools.
+- Choose Warrior to start a run. Ember Knight's cards are available in the Card Gallery, and existing Ember Knight saves can still be resumed.
+- The Warrior starts with four Strikes, four Defends, one Bump, and one Sundering Strike and gains cards from a separate pool. See the [Warrior card record](docs/warrior-cards.md) for the kept cards, removals, and upgrade placeholders.
 - Strike deals damage and Defend grants Block equal to the die spent. Each upgrade adds 2 to that effect.
-- The party has 48 base HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 64 normal fights, 28 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
+- Both characters have 48 base HP. Explore any unvisited passable hex bordering explored territory. One radius-six board holds 64 normal fights, 28 events, 12 elites, 10 campfires, six shops, and six impassable mountains. Fight and event types appear as you reach them. Services, elites, mountains, and treasure are visible from afar.
 - Treasure appears on turns 5, 21, and 37, three to five traversable steps from explored territory. Each wave offers a common relic 80%, 70%, or 60% of the time, respectively. The other rolls favor uncommon relics, with another rarity available when a tier is exhausted.
 - Bosses take turns 16, 32, and 48. Entering a boss fight clears unclaimed treasure and keeps your map position. The first two victories heal you fully and offer a rare card from three choices. The final boss ends the campaign.
 - The first four normal fights per act use the easy bag. Subsequent normal fights use the hard bag. Elites and event fights leave that count alone. See the [encounter design brief](docs/eldritch-design.md).
@@ -26,7 +26,7 @@ The game opens on the **Main Menu**. Select **New Game** to choose your five cha
 
 - Combat awards XP automatically. Resolve each earned level-up's three-card offer before continuing. The first two bosses also offer a separate rare card pick. The card picker has a **Show upgrades** checkbox for previewing each card’s upgrade. **Continue** returns to the map and leaves behind unclaimed optional rewards.
 - Start with 99 gold. Normal victories offer 10–20 gold. Elite victories offer 25–35 gold and an unowned relic while supplies last. Level-up cards use the rarity odds of the fight that earned them. Common, uncommon, and rare weights start at 60/37/3 for normal fights and 50/40/10 for elites, before the rare offset. Levels earned at a boss use normal fight odds.
-- Shops stock five distinct party cards, one at half price, and up to three unowned relics. Card bases are 50/75/150 gold with ±5% variance. Relic bases are 175/225/275 gold with ±15% variance. Elite and shop relics use common/uncommon/rare odds of 55/30/15 before stock fallback. Deck removal costs 75 gold plus 25 per previous paid removal, once per shop. Cancelling costs no gold.
+- Shops stock five distinct character cards, one at half price, and up to three unowned relics. Card bases are 50/75/150 gold with ±5% variance. Relic bases are 175/225/275 gold with ±15% variance. Elite and shop relics use common/uncommon/rare odds of 55/30/15 before stock fallback. Deck removal costs 75 gold plus 25 per previous paid removal, once per shop. Cancelling costs no gold.
 - Campfires offer one card upgrade or healing for 30% of maximum HP, rounded down before relic bonuses. Toggle **Show upgrades** in the upgrade picker to preview the changes. The relic panel describes acquired relics.
 
 ## Progression
@@ -39,7 +39,7 @@ The game opens on the **Main Menu**. Select **New Game** to choose your five cha
 
 Level 20 requires 2,079 cumulative XP. Visiting roughly eight normal fights and 1.5 elites per act gives about 2,105 XP by the final boss, including the first two boss victories. Actual routes vary with the map and the rooms explored.
 
-The main menu's **Progression** screen lets you freely set starting Growth, Skip, Reroll, and Banish charges, extra max HP, extra hand slots, healing after victories, and combat gold gain. Turn on **Infinite Skips** to skip any number of level-up drafts without spending charges. Each skip still grants XP. The browser saves these settings for new runs. Bonuses default to zero and Infinite Skips starts off. Card unlocks default to off. Each character and pair has its own unlock checkboxes with card previews. The selected unlocks are saved with each new run, and a pair's unlocks apply when both characters are in the party. Progression is locked while a run is active.
+The main menu's **Progression** screen lets you freely set starting Growth, Skip, Reroll, and Banish charges, extra max HP, extra hand slots, healing after victories, and combat gold gain. Turn on **Infinite Skips** to skip any number of level-up drafts without spending charges. Each skip still grants XP. The browser saves these settings for new runs. Bonuses default to zero and Infinite Skips starts off. Progression is locked while a run is active.
 
 Growth increases combat XP. Skip spends one charge for 20% of the current bar's full XP cost, Banish spends one charge to end the offer and exclude a selected card from future level-ups, and card Reroll spends one charge for a new offer. Luck improves uncommon and rare odds on level-up offers.
 
@@ -47,9 +47,8 @@ Additional Max HP raises both starting and maximum HP. Combat starts with four h
 
 ## Card Gallery
 
-Open **Card Gallery** from the game menu to browse a character's starter, base cards,
-and solo and pair unlocks. Each unlock shows its current status. Use **Show upgrades**
-to preview upgraded rules and sockets.
+Open **Card Gallery** from the game menu to browse a character's starter and
+draftable cards. Use **Show upgrades** to preview upgraded rules and sockets.
 
 ## Battle controls
 
