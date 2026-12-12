@@ -7,13 +7,13 @@ import {summarizeMetrics} from './playtest-metrics.mjs';
 import {replayEngine, sourceRevision} from './playtest-results.mjs';
 
 const help = `Usage: node tools/playtest.mjs <command>
-  play --seed SEED [--fixture FILE] [--stats JSON] [--trace FILE] [--metrics FILE]
+  play --seed SEED [--fixture FILE] [--stats JSON] [--unlocks ID,ID] [--trace FILE] [--metrics FILE]
   metrics FILE [--out FILE]
   replay TRACE [--browser] [--viewport desktop|mobile] [--evidence DIR]
 See docs/playtest.md for the interactive protocol and fixtures.`;
 
 const commandOptions = {
-  play:['seed', 'fixture', 'stats', 'trace', 'metrics'],
+  play:['seed', 'fixture', 'stats', 'unlocks', 'trace', 'metrics'],
   metrics:['out'],
   replay:['browser', 'viewport', 'evidence'],
 };
@@ -63,7 +63,8 @@ async function play(options) {
       typeof fixture.encounter !== 'string')) {
     throw new Error('A fixture needs an encounter and optional HP, deck, or relics');
   }
-  const spec = gameSpec(options.seed[0], settings(options.stats), fixture);
+  const unlockIds = options.unlocks ? options.unlocks.split(',').map(id => id.trim()) : [];
+  const spec = gameSpec(options.seed[0], settings(options.stats), fixture, unlockIds);
   const session = new PlaySession(spec, sourceRevision(), !!options.metrics);
   const input = createInterface({input:process.stdin, crlfDelay:Infinity});
   emit(session.state());

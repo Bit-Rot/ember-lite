@@ -47,7 +47,9 @@ test('runs open on the map with the starter deck and deal four slots in the firs
   const game = run();
   assert.equal(game.phase,'map');
   assert.equal(game.map.turn,0);
-  assert.deepEqual(game.deck.map(card => card.key),[...Array(4).fill('strike'),...Array(4).fill('defend'),'bash']);
+  assert.deepEqual(game.deck.map(card => card.key),[
+    'strike','strike','strike','defend','defend','defend','square-up','wind-up','warm-up','bump','do-over',
+  ]);
   game.startBattle('sludge');
   assert.equal(game.battle.hand.length,4);
   assert.equal(game.battle.hand.filter(Boolean).length,4);

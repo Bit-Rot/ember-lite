@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {BOSS_TURNS, actAt, frontier, visibleTile} from '../campaign-map.mjs';
-import {cards, characters} from '../content.mjs';
+import {cards} from '../content.mjs';
+import {buildRunContent, normalizeUnlockIds, playableIds, unlockCardIds} from '../roster.mjs';
 import {encounters} from '../encounters.mjs';
 import {enemyIntentKinds, intentDetails} from '../enemy-rules.mjs';
 import {Game, canUpgrade, countdownCost, enemyIntent, seededRandom, slotRules} from '../game.mjs';
@@ -16,9 +17,12 @@ const visibleEnemies = battle => battle.enemies.filter(enemy =>
   enemy.hp > 0 || enemy.revive || enemy.fuse || enemy.form);
 const handIndex = (game, cardId) => game.battle.hand.findIndex(card => card?.id === cardId);
 
-export function gameSpec(seed, stats = {}, fixture = null) {
+export function gameSpec(seed, stats = {}, fixture = null, unlockIds = []) {
   if (typeof seed !== 'string' || !seed.length) throw new Error('Use a nonempty string seed');
-  return {seed, character:'warrior', stats:startingStats(stats), fixture};
+  for (const id of unlockIds) {
+    if (!unlockCardIds.includes(id)) throw new Error('Unknown unlock ID ' + JSON.stringify(id));
+  }
+  return {seed, characterIds:[...playableIds], unlockIds:normalizeUnlockIds(unlockIds), stats:startingStats(stats), fixture};
 }
 
 export function legalMoves(game) {
@@ -190,6 +194,10 @@ export function observe(game) {
   const {phase, hp, maxHp, gold, act, bossDeadline, level, xp} = game;
   const state = {phase, hp, maxHp, gold, act, mapTurn:game.map.turn, bossDeadline, level, xp,
     nextLevelXp:game.nextLevelXp, deck:game.deck.map(deckCard), relics:[...game.relics]};
+  if (game.characterIds) {
+    state.characterIds = [...game.characterIds];
+    state.unlockIds = [...game.unlockIds];
+  }
   if (combatPhase(game)) state.battle = battleObservation(game);
   switch (phase) {
     case 'map': {
@@ -405,11 +413,12 @@ const digest = game => createHash('sha256').update(JSON.stringify(observe(game))
 
 export class PlaySession {
   constructor(spec, revision, collectMetrics = false) {
-    if (!Object.hasOwn(characters, spec.character) || characters[spec.character].disabled) {
-      throw new Error('This character is unavailable for new runs');
-    }
-    this.game = new RecordedGame(seededRandom(spec.seed), spec.character, spec.stats);
-    this.trace = {schema, driver:playDriver, variant, revision, spec, steps:[]};
+    const selection = spec.characterIds ?? spec.character;
+    if (selection === undefined) throw new Error('Playtest specification is missing its character selection');
+    this.game = new RecordedGame(seededRandom(spec.seed), selection, spec.stats, spec.unlockIds);
+    const {characterIds,unlockIds} = this.game;
+    const runSpec = characterIds ? {...spec,characterIds,unlockIds} : spec;
+    this.trace = {schema, driver:playDriver, variant, revision, spec:runSpec, steps:[]};
     this.metrics = {fights:[], cards:{}, hpLost:0, hpRecovered:0};
     this.offerMetrics = collectMetrics ? new OfferMetrics() : null;
     this.offers = new WeakSet();
@@ -490,8 +499,9 @@ export class PlaySession {
     }
     if (request.kind === 'card') {
       const {key} = request;
-      const {starters, pool} = characters[this.game.character];
-      const gallery = [...starters, ...Object.values(pool).flat()];
+      const {game} = this;
+      const {starters} = buildRunContent(game.characterIds ?? game.character,game.unlockIds);
+      const gallery = [...starters, ...Object.values(game.pool).flat()];
       if (Object.hasOwn(cards, key) && (gallery.includes(key) || this.game.deck.some(card => card.key === key))) {
         return inspectCard(key);
       }
@@ -548,6 +558,6 @@ export class PlaySession {
 
   metricsRecord(result) {
     return metricsRecord({spec:this.trace.spec, revision:this.trace.revision,
-      result, detail:this.offerMetrics});
+      pool:this.game.pool, result, detail:this.offerMetrics});
   }
 }

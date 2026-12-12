@@ -1,5 +1,4 @@
 import {BOSS_TURNS} from '../campaign-map.mjs';
-import {characters} from '../content.mjs';
 import {variant} from './playtest-variant.mjs';
 
 export const metricsSchema = 2;
@@ -178,14 +177,14 @@ export class OfferMetrics {
   }
 }
 
-export function metricsRecord({spec, revision, result, detail}) {
-  const {seed, character, stats, fixture} = spec;
-  const poolSizes = Object.fromEntries(Object.entries(characters[character].pool)
+export function metricsRecord({spec, revision, pool, result, detail}) {
+  const {seed, character, characterIds, unlockIds, stats, fixture} = spec;
+  const poolSizes = Object.fromEntries(Object.entries(pool)
     .map(([rarity, keys]) => [rarity, keys.length]));
   const phase = result.outcome;
   const outcome = phase === 'error' || ['victory', 'defeat', 'escaped'].includes(phase) ? phase : 'stopped';
-  return {schema:metricsSchema, driver:metricsDriver, variant, kind:fixture ? 'fixture' : 'campaign', seed, revision, character,
-    stats, poolSizes, fixture, outcome, endPhase:phase, mapTurn:result.mapTurn,
+  return {schema:metricsSchema, driver:metricsDriver, variant, kind:fixture ? 'fixture' : 'campaign', seed, revision,
+    ...(characterIds ? {characterIds,unlockIds} : {character}), stats, poolSizes, fixture, outcome, endPhase:phase, mapTurn:result.mapTurn,
     hp:result.hp, level:result.level, failure:result.failure, fights:result.fights,
     offers:detail?.offers ?? [], firstPlays:detail?.firstPlays ?? [], cardEffects:detail?.cardEffects ?? []};
 }
@@ -258,8 +257,8 @@ export function summarizeMetrics(text) {
         !['campaign', 'fixture'].includes(run.kind) || !Array.isArray(run.fights) || !Array.isArray(run.offers)) {
       throw new Error('Invalid or unsupported metrics record at line ' + (index + 1));
     }
-    const {variant, kind, driver, character, stats, revision, poolSizes, fixture} = run;
-    const cohort = {variant, kind, driver, character, stats, revision, poolSizes, fixture};
+    const {variant, kind, driver, character, characterIds, unlockIds, stats, revision, poolSizes, fixture} = run;
+    const cohort = {variant, kind, driver, character, characterIds, unlockIds, stats, revision, poolSizes, fixture};
     const group = getRow(groups, JSON.stringify(cohort), {cohort, runs:0, outcomes:{victory:0, defeat:0,
       escaped:0, stopped:0, error:0}, actReach:kind === 'campaign' ? {1:0, 2:0, 3:0} : null,
       fights:new Map(), cards:new Map()});

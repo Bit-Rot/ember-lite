@@ -9,6 +9,7 @@ import {PlaySession, gameSpec} from '../tools/playtest-game.mjs';
 import {OfferMetrics, metricsDriver, metricsSchema, summarizeMetrics} from '../tools/playtest-metrics.mjs';
 import {replayEngine} from '../tools/playtest-results.mjs';
 import {variant} from '../tools/playtest-variant.mjs';
+import {playableIds} from '../roster.mjs';
 
 function act(session, id) {
   const {actions, seq} = session.state();
@@ -64,6 +65,8 @@ test('manual fixtures start at the specified health with zero permanent progress
   const {infiniteSkips,...stats} = session.trace.spec.stats;
   assert.equal(infiniteSkips,false);
   assert.ok(Object.values(stats).every(value => value === 0));
+  assert.deepEqual(session.trace.spec.characterIds,playableIds);
+  assert.deepEqual(session.trace.spec.unlockIds,[]);
   const record = session.metricsRecord(session.result());
   assert.equal(record.driver, metricsDriver);
   assert.equal(record.fights[0].encounter, 'gremlin');
@@ -129,11 +132,11 @@ test('the variant exposes its combat rewards and starting settings', () => {
   const ban = session.state().actions.find(id => id.startsWith('banish-level-up:'));
   assert.equal(act(session, ban).state.reward.charges.bans, 1);
   const take = session.state().actions.find(id => id.startsWith('take-level-up:'));
-  assert.equal(act(session, take).state.deck.length, 11);
+  assert.equal(act(session, take).state.deck.length, 12);
   const offers = session.offerMetrics.offers;
   assert.equal(offers.length, 4);
   assert.deepEqual(offers.map(offer => offer.choices[0].action), ['reroll', 'skip', 'ban', 'take']);
-  assert.ok(offers.every(offer => offer.source === 'draft' && offer.deck.length === 10));
+  assert.ok(offers.every(offer => offer.source === 'draft' && offer.deck.length === 11));
 });
 
 test('the direct CLI exposes repeated infinite skips with zero finite charges', () => {
@@ -146,7 +149,7 @@ test('the direct CLI exposes repeated infinite skips with zero finite charges', 
     const result = act(session,'skip-level-up');
     assert.equal(result.state.reward.charges.infiniteSkips,true);
     assert.equal(result.state.reward.charges.skips,0);
-    assert.equal(result.state.deck.length,10);
+    assert.equal(result.state.deck.length,11);
   }
 });
 
@@ -209,7 +212,11 @@ test('the CLI records explicit fixture actions and refuses retired autonomous co
     const retired = run(['batch']);
     assert.equal(retired.status,1);
     assert.match(JSON.parse(retired.stdout).error,/Automated play and legacy comparisons are retired/);
-    const replies = run(['play','--seed','direct-cli','--fixture',fixture,'--trace',traceFile,'--metrics',statsFile],
+    const invalid = run(['play','--seed','direct-cli','--unlocks','sundering-strike']);
+    assert.equal(invalid.status,1);
+    assert.match(JSON.parse(invalid.stdout).error,/Unknown unlock ID/);
+    const replies = run(['play','--seed','direct-cli','--fixture',fixture,'--unlocks','sidewall,brace,brace',
+      '--trace',traceFile,'--metrics',statsFile],
       [
         {op:'act',seq:0,action:'auto-turn'},{op:'act',seq:0,action:'auto-battle'},
         {op:'act',seq:0,action:'win-fight'},{op:'act',seq:0,action:'end-turn'},{op:'quit'},
@@ -222,12 +229,19 @@ test('the CLI records explicit fixture actions and refuses retired autonomous co
     assert.equal(actions.at(-1).seq,1);
     const trace = JSON.parse(readFileSync(traceFile,'utf8'));
     assert.equal(trace.driver,'direct-cli');
+    assert.deepEqual(trace.spec.characterIds,playableIds);
+    assert.deepEqual(trace.spec.unlockIds,['brace','sidewall']);
     assert.deepEqual(trace.steps.map(step => step.move),[['end-turn']]);
     assert.equal(replayEngine(trace).ok,true);
     const data = JSON.parse(readFileSync(statsFile,'utf8'));
     assert.equal(data.driver,metricsDriver);
     assert.equal(data.kind,'fixture');
     assert.equal(data.outcome,'stopped');
+    assert.deepEqual(data.characterIds,playableIds);
+    assert.deepEqual(data.unlockIds,['brace','sidewall']);
+    assert.equal(Object.values(data.poolSizes).reduce((total,count) => total + count,0),39);
+    const baseline = {...data,unlockIds:[]};
+    assert.equal(summarizeMetrics([data,baseline].map(JSON.stringify).join('\n')).groups.length,2);
   } finally {
     rmSync(directory,{recursive:true,force:true});
   }

@@ -1,8 +1,8 @@
 # Direct agent playtesting
 
 Use Node 22 from the repo root. Balance evaluation defaults to **Ember Lite,
-Warrior, and zero permanent progression**. Omit `--stats` and record the seed
-and revision. Playing and advancing the run can still earn experience, draft
+all five characters, zero permanent bonuses, and card unlocks off**. Omit `--stats`
+and `--unlocks` for that setup, and record the seed and revision. Playing and advancing the run can still earn experience, draft
 cards, and unlock run rewards.
 
 **Auto Battle, Auto Turn, and Win Fight are human controls.** Agents select
@@ -15,7 +15,7 @@ not evaluate difficulty. See the [evidence record](playtest-evidence.md).
 ## Start a campaign
 
 ```sh
-node tools/playtest.mjs play --seed warrior-direct-01   --trace out/playtest/agent.json --metrics out/playtest/agent.jsonl
+node tools/playtest.mjs play --seed party-direct-01 --trace out/playtest/agent.json --metrics out/playtest/agent.jsonl
 ```
 
 Read the first JSON response. It includes `seq`, the visible `state`, and
@@ -34,8 +34,10 @@ faces, and the interface hides upcoming draws and unexplored room details.
 
 Record the pilot identity, final phase, and the alternatives behind any
 finding. Do not count partial campaigns as losses. Ember Lite exposes
-`--stats` for specific progression-UI tests. Keep those runs out of the
-zero-progression cohort.
+`--stats` for specific progression-UI tests. Pass comma-separated card IDs such
+as `--unlocks brace,sidewall` to enable selected solo and pair unlocks. Traces and
+metrics record the roster and unlock IDs. Keep runs with changed settings out of
+the zero-progression cohort.
 
 ## Play a single matchup
 
@@ -75,6 +77,6 @@ establish this because delegated turns were written as individual moves.
 
 Metrics retain offers and decisions, the first cast attempt of each
 card copy, fight HP and outcomes, and recorded Warrior triggers and
-realized effects. Group by seed, revision, progression, and fixture.
+realized effects. Group by seed, revision, roster, unlocks, progression, and fixture.
 For a draft comparison, preserve the state and full offer before the choice
 and record the other legal action, including passing when available.

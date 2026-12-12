@@ -3,7 +3,9 @@ import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {action, activate, die, openHarness} from './browser-harness.mjs';
 import {checkTrace} from './playtest-results.mjs';
-import {statsOptions, variant} from './playtest-variant.mjs';
+import {statsOptions} from './playtest-variant.mjs';
+import {Game, seededRandom} from '../game.mjs';
+import {RUN_KEY, encodeRun} from '../run-storage.mjs';
 
 const viewports = {desktop:{width:1280, height:720}, mobile:{width:390, height:844}};
 const gameplayInputs = new Set([
@@ -42,26 +44,44 @@ function readCheckpoint(page) {
   });
 }
 
-async function startCampaign(page, base, {seed, character, stats}) {
+async function startCampaign(page, base, {seed, character, characterIds, stats, unlockIds = []}) {
   await page.goto(base + '?seed=' + encodeURIComponent(seed), {waitUntil:'load'});
   const click = (key, value) => activate(page, action(page, key, value));
-  if (variant === 'ember-lite') {
-    if (Object.values(stats).some(Boolean)) {
-      await click('progression');
-      for (const [key, value] of Object.entries(stats)) {
-        const {label,steps,checkbox} = statsOptions[key];
-        if (checkbox) {
-          await page.getByRole('checkbox',{name:label,exact:true}).setChecked(value);
-        } else {
-          const increases = steps.indexOf(value);
-          for (let index = 0; index < increases; index++) await click('increase-stat', key);
-        }
-      }
-      await click('main-menu', 'back');
-    }
-    await click('new-game');
+  if (!characterIds) {
+    const save = encodeRun(new Game(seededRandom(seed),character,stats));
+    await page.evaluate(([key,value]) => localStorage.setItem(key,value),[RUN_KEY,save]);
+    await page.reload();
+    await click('continue-run');
+    return;
   }
-  await click('character', character);
+  if (Object.values(stats).some(Boolean) || unlockIds.length) {
+    await click('progression');
+    for (const [key, value] of Object.entries(stats)) {
+      const {label,steps,checkbox} = statsOptions[key];
+      if (checkbox) {
+        await page.getByRole('checkbox',{name:label,exact:true}).setChecked(value);
+      } else {
+        const increases = steps.indexOf(value);
+        for (let index = 0; index < increases; index++) await click('increase-stat', key);
+      }
+    }
+    for (const key of unlockIds) {
+      const checkbox = page.locator('[data-unlock-id=' + JSON.stringify(key) + ']');
+      const group = page.locator('.unlock-group').filter({has:checkbox});
+      if (await group.getAttribute('open') === null) await activate(page,group.locator('summary'));
+      await checkbox.check();
+    }
+    await click('main-menu', 'back');
+  }
+  await click('new-game');
+  for (const key of characterIds) {
+    await activate(page,page.locator('[data-character-id=' + JSON.stringify(key) + ']'));
+  }
+  await click('start-run');
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state,RUN_KEY);
+  if (!isDeepStrictEqual(saved.characterIds,characterIds) || !isDeepStrictEqual(saved.unlockIds,unlockIds)) {
+    throw new Error('Saved party or unlocks diverged');
+  }
 }
 
 async function replayInput(page, [key, value]) {

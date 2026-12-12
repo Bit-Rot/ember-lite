@@ -207,11 +207,53 @@ h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.05; letter-spacing: -.024
 .stat-stepper .button { min-width: 38px; padding-inline: 8px; font-size: 18px; }
 .storage-notice { margin: 8px 12px 0; text-align: center; color: var(--gold); }
 
-.character-select .scene-panel { max-width: 460px; }
-.run-characters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.character-choice { flex-direction: column; justify-content: flex-end; padding: 10px 6px; }
-.character-choice:only-child { grid-column: 1 / -1; justify-self: center; width: min(100%, 220px); }
-.character-choice img { width: 100%; height: clamp(88px, 22dvh, 160px); object-fit: contain; object-position: center bottom; }
+.unlock-section { margin-top: 24px; }
+.unlock-section h3 { margin: 18px 0 8px; color: var(--gold); }
+.unlock-group { border-bottom: 1px solid #514036; }
+.unlock-group summary { padding: 10px 8px; cursor: pointer; }
+.unlock-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,128px),1fr)); padding: 4px 0 12px; gap: 8px; }
+.unlock-toggle, .unlock-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-top: 5px;
+  border-top: 1px solid var(--edge);
+  color: var(--gold);
+  font-size: 13px;
+}
+.unlock-toggle { cursor: pointer; }
+.unlock-toggle input, .character-choice input { width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
+
+.character-select .scene-panel { max-width: 480px; }
+.run-characters { display: grid; gap: 8px; }
+.character-choice {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 12px;
+  border: 1px solid #655043;
+  border-radius: 6px;
+  background: #24201e;
+  cursor: pointer;
+}
+.character-choice:has(input:checked) { border-color: #e6a66d; background: #4a3024; }
+.character-choice:focus-within { outline: 2px solid #ffce85; outline-offset: 2px; }
+.character-choice .glyph { color: var(--gold); }
+.character-choice strong, .character-choice small { display: block; }
+.character-choice small { margin-top: 2px; color: #e2c6a4; }
+.party-count { display: block; margin-top: 13px; text-align: center; color: var(--gold); }
+.character-select .scene-footer { gap: 8px; }
+@media (max-width: 480px) {
+  .character-select { padding-block: 12px; }
+  .character-select .scene-panel { padding-block: 15px; }
+  .character-select .scene-heading { margin-bottom: 14px; }
+  .run-characters { gap: 6px; }
+  .character-choice { padding-block: 7px; }
+  .character-select .scene-footer { padding-top: 13px; }
+}
 
 .card-grid { display: grid; grid-template-columns: repeat(3,minmax(0, 172px)); justify-content: center; gap: 12px; }
 .deck-grid { grid-template-columns: repeat(auto-fit, minmax(123px, 1fr)); max-height: 54dvh; overflow: auto; padding: 5px; gap: 10px; }
@@ -336,6 +378,17 @@ h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.05; letter-spacing: -.024
   filter: blur(6px);
 }
 .unit img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 9px 5px #0008); }
+.party-icons { display: flex; flex-wrap: wrap; align-self: center; justify-content: center; gap: 3px; max-width: 90%; }
+.party-icon {
+  display: grid;
+  place-items: center;
+  padding: clamp(2px,.32vw,5px);
+  color: var(--gold);
+  background: #302019;
+  border: 1px solid #997152;
+  border-radius: 5px;
+}
+.party-icon .glyph { width: clamp(14px,2.4vw,31px); height: clamp(14px,2.4vw,31px); }
 .unit.sludge img { max-height: 80%; }
 .unit.targeted .unit-name::before { content: '◆'; color: var(--amber); font-size: 9px; margin-right: 5px; vertical-align: .15em; }
 .intent, .unit-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
@@ -627,7 +680,7 @@ dialog::backdrop { background: #080708c4; backdrop-filter: blur(3px); }
   overflow: hidden;
 }
 #card-gallery .dialog-heading { flex: none; margin-bottom: 10px; }
-.gallery-characters { display: flex; flex: none; gap: 8px; margin-bottom: 10px; }
+.gallery-characters { display: flex; flex: none; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .gallery-characters .button { min-height: 35px; padding: 5px 11px; cursor: pointer; }
 .gallery-characters input:checked + .button { border-color: #e6a66d; background: #4a3024; color: #ffe2b9; }
 .gallery-characters input:focus-visible + .button { outline: 2px solid #ffce85; outline-offset: 2px; }
